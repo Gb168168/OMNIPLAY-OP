@@ -38,6 +38,19 @@ function presenceClient() {
   return { browserId, deviceLabel: [platform, browser].filter(Boolean).join(' · ') };
 }
 
+async function loadSourceIp() {
+  try {
+    const response = await fetch('https://omniplay-source-ip.omniplay-op.workers.dev/', {
+      cache: 'no-store', credentials: 'omit', signal: AbortSignal.timeout(3000)
+    });
+    if (!response.ok) return '';
+    const { ip } = await response.json();
+    return typeof ip === 'string' && /^[0-9a-fA-F:.]{3,45}$/.test(ip) ? ip : '';
+  } catch {
+    return '';
+  }
+}
+
 function renderActiveConnections(connections) {
   const sessions = new Map();
   for (const row of connections) {
@@ -54,18 +67,21 @@ function renderActiveConnections(connections) {
     if (row.lastSeen && (!session.lastSeen || row.lastSeen.toMillis() > session.lastSeen.toMillis())) {
       session.lastSeen = row.lastSeen;
       session.deviceLabel = row.deviceLabel || session.deviceLabel;
+      session.sourceIp = row.sourceIp;
     }
   }
   const rows = [...sessions.values()].sort((a, b) => (b.lastSeen?.toMillis() || 0) - (a.lastSeen?.toMillis() || 0));
   return `<details><summary>${rows.length} 個工作階段（${connections.length} 筆連線）</summary>
     <div style="overflow-x:auto"><table style="width:100%">
       <thead><tr><th>登入人員</th><th>裝置／瀏覽器</th><th>分頁數</th><th>${document.documentElement.lang.startsWith('en') ? 'First Connected' : '首次連線'}</th><th>${document.documentElement.lang.startsWith('en') ? 'Source IP' : '來源 IP'}</th></tr></thead>
-      <tbody>${rows.map(row => `<tr><td>${esc(row.name || row.username)}</td><td>${esc(row.deviceLabel || '未記錄')}</td><td>${row.count}</td><td>${row.startedAt ? esc(auditTime(row.startedAt)) : '—'}</td><td>—</td></tr>`).join('')}</tbody>
+      <tbody>${rows.map(row => `<tr><td>${esc(row.name || row.username)}</td><td>${esc(row.deviceLabel || '未記錄')}</td><td>${row.count}</td><td>${row.startedAt ? esc(auditTime(row.startedAt)) : '—'}</td><td>${esc(row.sourceIp || '—')}</td></tr>`).join('')}</tbody>
     </table></div>
   </details>`;
 }
 
 async function startPresence(session){const db=getFirestore();let id=sessionStorage.getItem(PRESENCE_KEY);if(!id){id=crypto.randomUUID();sessionStorage.setItem(PRESENCE_KEY,id)}presenceRef=doc(db,'omniplay-active-sessions',id);try{const existing=await getDoc(presenceRef);if(existing.exists()&&existing.data().revoked){await logout('forced');return}const client = presenceClient();
+const sourceIp = await loadSourceIp();
+const metadata = sourceIp ? {...client, sourceIp} : client;
 if (!existing.exists()) {
   const connection = {
     authUid:session.authUid, username:session.username, name:session.name||session.username,
@@ -73,7 +89,7 @@ if (!existing.exists()) {
     active:true, revoked:false
   };
   try {
-    await setDoc(presenceRef, {...connection, ...client});
+    await setDoc(presenceRef, {...connection, ...metadata});
   } catch (error) {
     if (error.code !== 'permission-denied') throw error;
     await setDoc(presenceRef, connection);
@@ -81,7 +97,7 @@ if (!existing.exists()) {
 } else {
   const heartbeat = {lastSeen:serverTimestamp(), active:true};
   try {
-    await updateDoc(presenceRef, {...heartbeat, ...client});
+    await updateDoc(presenceRef, {...heartbeat, ...metadata});
   } catch (error) {
     if (error.code !== 'permission-denied') throw error;
     await updateDoc(presenceRef, heartbeat);

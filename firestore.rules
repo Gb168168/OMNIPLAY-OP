@@ -225,19 +225,21 @@ service cloud.firestore {
       function validPresenceClient() {
         let browserId = request.resource.data.get('browserId', '');
         let deviceLabel = request.resource.data.get('deviceLabel', '');
+        let sourceIp = request.resource.data.get('sourceIp', '');
         return browserId is string && browserId.size() <= 36
-          && deviceLabel is string && deviceLabel.size() <= 64;
+          && deviceLabel is string && deviceLabel.size() <= 64
+          && sourceIp is string && (sourceIp == '' || sourceIp.matches('[0-9a-fA-F:.]{3,45}'));
       }
       allow get: if isAdmin() || (signedIn() && (!exists(/databases/$(database)/documents/omniplay-active-sessions/$(sessionId)) || resource.data.authUid == request.auth.uid));
       allow list: if isAdmin();
       allow create: if signedIn() && (isOwner() || member().enabled == true)
-        && request.resource.data.keys().hasOnly(['authUid','username','name','groupName','startedAt','lastSeen','active','revoked','browserId','deviceLabel'])
+        && request.resource.data.keys().hasOnly(['authUid','username','name','groupName','startedAt','lastSeen','active','revoked','browserId','deviceLabel','sourceIp'])
         && request.resource.data.authUid == request.auth.uid
         && (isOwner() || (request.resource.data.username == member().username && request.resource.data.groupName == member().groupName))
         && validPresenceClient() && request.resource.data.startedAt == request.time && request.resource.data.lastSeen == request.time
         && request.resource.data.active == true && request.resource.data.revoked == false;
       allow update: if signedIn() && resource.data.authUid == request.auth.uid && resource.data.revoked == false
-        && request.resource.data.diff(resource.data).affectedKeys().hasOnly(['lastSeen','active','browserId','deviceLabel'])
+        && request.resource.data.diff(resource.data).affectedKeys().hasOnly(['lastSeen','active','browserId','deviceLabel','sourceIp'])
         && validPresenceClient()
         && request.resource.data.lastSeen == request.time && request.resource.data.active is bool;
       allow update: if isAdmin() && resource.data.authUid != ownerUid() && resource.data.authUid != request.auth.uid
