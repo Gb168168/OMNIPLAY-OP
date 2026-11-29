@@ -228,24 +228,26 @@ service cloud.firestore {
         let sourceIp = request.resource.data.get('sourceIp', '');
         let country = request.resource.data.get('sourceCountry', '');
         let region = request.resource.data.get('sourceRegion', '');
+        let city = request.resource.data.get('sourceCity', '');
         let platformId = request.resource.data.get('platformId', '');
         return browserId is string && browserId.size() <= 36
           && deviceLabel is string && deviceLabel.size() <= 64
           && country is string && (country == '' || country.matches('[A-Z]{2}'))
           && region is string && region.size() <= 64
+          && city is string && city.size() <= 64
           && platformId is string && (platformId == '' || (!isOwner() && platformId == member().get('platformId', '')))
           && sourceIp is string && (sourceIp == '' || sourceIp.matches('[0-9a-fA-F:.]{3,45}'));
       }
       allow get: if isAdmin() || (signedIn() && (!exists(/databases/$(database)/documents/omniplay-active-sessions/$(sessionId)) || resource.data.authUid == request.auth.uid));
       allow list: if isAdmin();
       allow create: if signedIn() && (isOwner() || member().enabled == true)
-        && request.resource.data.keys().hasOnly(['authUid','username','name','groupName','startedAt','lastSeen','active','revoked','browserId','deviceLabel','sourceIp','sourceCountry','sourceRegion','platformId'])
+        && request.resource.data.keys().hasOnly(['authUid','username','name','groupName','startedAt','lastSeen','active','revoked','browserId','deviceLabel','sourceIp','sourceCountry','sourceRegion','sourceCity','platformId'])
         && request.resource.data.authUid == request.auth.uid
         && (isOwner() || (request.resource.data.username == member().username && request.resource.data.groupName == member().groupName))
         && validPresenceClient() && request.resource.data.startedAt == request.time && request.resource.data.lastSeen == request.time
         && request.resource.data.active == true && request.resource.data.revoked == false;
       allow update: if signedIn() && resource.data.authUid == request.auth.uid && resource.data.revoked == false
-        && request.resource.data.diff(resource.data).affectedKeys().hasOnly(['lastSeen','active','browserId','deviceLabel','sourceIp','sourceCountry','sourceRegion','platformId'])
+        && request.resource.data.diff(resource.data).affectedKeys().hasOnly(['lastSeen','active','browserId','deviceLabel','sourceIp','sourceCountry','sourceRegion','sourceCity','platformId'])
         && validPresenceClient()
         && request.resource.data.lastSeen == request.time && request.resource.data.active is bool;
       allow update: if isAdmin() && resource.data.authUid != ownerUid() && resource.data.authUid != request.auth.uid
