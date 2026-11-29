@@ -13,3 +13,20 @@ export function auditSessions(rows){
 }
 export function auditOperations(rows){return rows.filter(row=>['download','publish','republish','edit','withdraw','delete'].includes(row.action)||auditMeta(row).kind==='force_logout').sort((a,b)=>auditDate(b)-auditDate(a))}
 export function logoutLabel(row){if(!row)return '';const meta=auditMeta(row);return meta.reason==='forced'||String(row.item).includes('強制登出')?'強制登出':'已登出'}
+
+export function auditIdentity(row) {
+ return String(row.username || '').trim().toLowerCase() === 'rondo' && ['最高管理者','Owner'].includes(row.groupName)
+  ? {...row,groupName:'OMNIPLAY Support'} : row;
+}
+export function groupAuditRows(rows, classify, render, columns) {
+ const groups = new Map();
+ for (const row of rows) {
+  const label = classify(row);
+  if (!groups.has(label)) groups.set(label, []);
+  groups.get(label).push(row);
+ }
+ return [...groups].map(([label, members]) => {
+  const heading = String(label).replaceAll('&','&amp;').replaceAll('<','&lt;').replaceAll('>','&gt;');
+  return `<tr><th scope="rowgroup" colspan="${columns}" style="background:#eaf2fa">${heading}</th></tr>${members.map(render).join('')}`;
+ }).join('');
+}
