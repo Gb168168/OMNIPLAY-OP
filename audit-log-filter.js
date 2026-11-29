@@ -1,4 +1,4 @@
-import { auditDate, auditMeta, auditSessions, auditOperations, logoutLabel } from './audit-history-model.js?v=release-operations-1';
+import { auditDate, auditMeta, auditSessions, auditOperations, logoutLabel, auditIdentity, groupAuditRows } from './audit-history-model.js?v=platform-audit-1';
 import { getDoc } from './member-access.js?v=20261026-api-entry-editor-1';
 import{getApps,initializeApp}from'https://www.gstatic.com/firebasejs/12.18.0/firebase-app.js';
 import{getFirestore,collection,doc,getDocs,query,orderBy,limit}from'https://www.gstatic.com/firebasejs/12.18.0/firebase-firestore.js';
@@ -18,7 +18,10 @@ function createDialog(){let dialog=document.querySelector('#auditFilterDialog');
 export async function openAudit(){
  const dialog=createDialog(),body=dialog.querySelector('#auditFilterBody'),group=dialog.querySelector('#auditGroup'),from=dialog.querySelector('#auditDateFrom'),to=dialog.querySelector('#auditDateTo'),count=dialog.querySelector('#auditCount');
  let selected='sessions',rows=[],request=0;
- body.textContent='載入中…';dialog.showModal();window.showOmniplayActiveSessions?.(dialog);
+ body.textContent='載入中…';dialog.showModal();
+ const profiles=window.__omniplaySession?.superAdmin ? await getDocs(collection(db,'omniplay-member-access')).then(result=>new Map(result.docs.map(doc=>[doc.id,doc.data().platformId]))).catch(()=>new Map()) : new Map();
+ dialog.classifyAuditRow=window.makeAuditClassifier?.(profiles) || (row=>row.groupName || '未分平台');
+ window.showOmniplayActiveSessions?.(dialog);
  const cells=values=>'<tr>'+values.map(value=>'<td>'+esc(value)+'</td>').join('')+'</tr>';
  const inRange=row=>(!from.value||dayOf(row)>=from.value)&&(!to.value||dayOf(row)<=to.value)&&(!group.value||row.groupName===group.value);
  const render=()=>{
@@ -26,11 +29,11 @@ export async function openAudit(){
   const filtered=(sessions?auditSessions(rows):auditOperations(rows)).filter(row=>inRange(sessions?(row.login||row.logout):row));
   count.textContent=filtered.length+' 筆';
   const headers=sessions?['人員','帳號','群組','登入時間','登出時間','狀態']:['時間','操作人員','帳號','群組','頁面','動作','項目／對象','變更欄位'];
-  body.innerHTML=filtered.length?'<table style="width:100%;border-collapse:collapse;font-size:13px"><thead><tr>'+headers.map(value=>'<th>'+value+'</th>').join('')+'</tr></thead><tbody>'+filtered.map(row=>{
+  body.innerHTML=filtered.length?'<table style="width:100%;border-collapse:collapse;font-size:13px"><thead><tr>'+headers.map(value=>'<th>'+value+'</th>').join('')+'</tr></thead><tbody>'+groupAuditRows(filtered, row=>dialog.classifyAuditRow({...row,platformId:auditMeta(row).platformId}), row=>{
    if(sessions)return cells([row.name||'—',row.username||'—',row.groupName||'—',row.login?timeOf(row.login):'未取得登入紀錄',row.logout?timeOf(row.logout):'—',logoutLabel(row.logout)]);
    const meta=auditMeta(row),forced=meta.kind==='force_logout';
    return cells([timeOf(row),row.name||'—',row.username||'—',row.groupName||'—',meta.page||'—',forced?'強制登出':actionLabel(row.action),meta.target||row.item||'—',meta.changed?.join('、')||'—']);
-  }).join('')+'</tbody></table>':'沒有符合條件的紀錄';
+  },headers.length)+'</tbody></table>':'沒有符合條件的紀錄';
   body.querySelectorAll('th,td').forEach(cell=>cell.style.cssText='padding:11px 10px;border-bottom:1px solid #e2e8f0;text-align:left;white-space:nowrap');
   dialog.querySelector('#activeSessionPanel')?.toggleAttribute('hidden',!sessions);
   dialog.querySelectorAll('[data-audit-tab]').forEach(tab=>{const active=tab.dataset.auditTab===selected;tab.setAttribute('aria-selected',String(active));tab.tabIndex=active?0:-1;tab.style.cssText=active?'background:#eaf2ff;color:#245b99;border-color:#9abbe8':'background:#fff;color:#64748b;border-color:#dce4ef'});
@@ -52,7 +55,7 @@ export async function openAudit(){
   ]);
   if(id!==request)return;
   rows=[...logs.docs.map(item=>item.data()),...(releaseAudit?.data()?.rows||[])]
-   .sort((a,b)=>auditDate(b)-auditDate(a)).slice(0,500)
+   .sort((a,b)=>auditDate(b)-auditDate(a)).slice(0,500).map(auditIdentity)
    .filter(row=>!(row.action==='download'&&String(row.item||'').includes('操作紀錄')));
   render();
  }catch(error){console.error(error);body.textContent='紀錄載入失敗'}};
