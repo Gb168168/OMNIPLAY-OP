@@ -12,7 +12,7 @@ export function auditSessions(rows){
  return sessions.sort((a,b)=>auditDate(b.login||b.logout)-auditDate(a.login||a.logout));
 }
 export function auditOperations(rows){return rows.filter(row=>['download','publish','republish','edit','withdraw','delete'].includes(row.action)||auditMeta(row).kind==='force_logout').sort((a,b)=>auditDate(b)-auditDate(a))}
-export function logoutLabel(row){if(!row)return '';const meta=auditMeta(row);return meta.reason==='forced'||String(row.item).includes('強制登出')?'強制登出':'已登出'}
+export function logoutLabel(row){if(!row)return '';const meta=auditMeta(row);if(meta.reason==='idle')return '閒置逾時登出';return meta.reason==='forced'||String(row.item).includes('強制登出')?'強制登出':'已登出'}
 
 export function auditIdentity(row) {
  return String(row.username || '').trim().toLowerCase() === 'rondo' && ['最高管理者','Owner'].includes(row.groupName)
