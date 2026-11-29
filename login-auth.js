@@ -59,8 +59,8 @@ function renderActiveConnections(connections) {
   const rows = [...sessions.values()].sort((a, b) => (b.lastSeen?.toMillis() || 0) - (a.lastSeen?.toMillis() || 0));
   return `<details><summary>${rows.length} 個工作階段（${connections.length} 筆連線）</summary>
     <div style="overflow-x:auto"><table style="width:100%">
-      <thead><tr><th>登入人員</th><th>裝置／瀏覽器</th><th>分頁數</th><th>首次連線</th><th>最後回報</th></tr></thead>
-      <tbody>${rows.map(row => `<tr><td>${esc(row.name || row.username)}</td><td>${esc(row.deviceLabel || '未記錄')}</td><td>${row.count}</td><td>${row.startedAt ? esc(auditTime(row.startedAt)) : '—'}</td><td>${row.lastSeen ? esc(auditTime(row.lastSeen)) : '—'}</td></tr>`).join('')}</tbody>
+      <thead><tr><th>登入人員</th><th>裝置／瀏覽器</th><th>分頁數</th><th>${document.documentElement.lang.startsWith('en') ? 'First Connected' : '首次連線'}</th><th>${document.documentElement.lang.startsWith('en') ? 'Source IP' : '來源 IP'}</th></tr></thead>
+      <tbody>${rows.map(row => `<tr><td>${esc(row.name || row.username)}</td><td>${esc(row.deviceLabel || '未記錄')}</td><td>${row.count}</td><td>${row.startedAt ? esc(auditTime(row.startedAt)) : '—'}</td><td>—</td></tr>`).join('')}</tbody>
     </table></div>
   </details>`;
 }
