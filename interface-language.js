@@ -436,6 +436,7 @@ Pagcor Approval 依此平台授權；未指定則無法查看受限資料。|Pag
 登入/登出|Login / Logout
 操作（下載／強制登出）|Actions (Download / Force Logout)
 人員|Member
+人員／帳號|Member / Account
 登入時間|Login Time
 登出時間|Logout Time
 時間|Time

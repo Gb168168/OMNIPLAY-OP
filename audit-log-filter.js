@@ -34,6 +34,7 @@ export async function openAudit(){
  dialog.classifyAuditRow=window.makeAuditClassifier?.(profiles) || (row=>row.groupName || '未分平台');
  window.showOmniplayActiveSessions?.(dialog);
  const cells=values=>'<tr>'+values.map(value=>'<td>'+esc(value)+'</td>').join('')+'</tr>';
+ const sessionMember=({name,username})=>name&&username&&name!==username?`${name}（${username}）`:name||username||'—';
  const inRange=row=>(!from.value||dayOf(row)>=from.value)&&(!to.value||dayOf(row)<=to.value)&&(!group.value||row.groupName===group.value);
  const render=()=>{
   const english=document.documentElement.lang.startsWith('en');
@@ -45,9 +46,9 @@ export async function openAudit(){
   const sessions=selected==='sessions';
   const filtered=(sessions?auditSessions(rows):auditOperations(rows)).filter(row=>inRange(sessions?(row.login||row.logout):row));
   count.textContent=filtered.length+' 筆';
-  const headers=sessions?['人員','帳號','群組','登入時間','登出時間','狀態']:['時間','操作人員','帳號','群組','頁面','動作','項目／對象','變更欄位'];
+  const headers=sessions?['人員／帳號','登入時間','登出時間','狀態']:['時間','操作人員','帳號','群組','頁面','動作','項目／對象','變更欄位'];
   body.innerHTML=filtered.length?'<table style="width:100%;border-collapse:collapse;font-size:13px"><thead><tr>'+headers.map(value=>'<th>'+value+'</th>').join('')+'</tr></thead><tbody>'+groupAuditRows(filtered, row=>dialog.classifyAuditRow({...row,platformId:auditMeta(row).platformId}), row=>{
-   if(sessions)return cells([row.name||'—',row.username||'—',row.groupName||'—',row.login?timeOf(row.login):'未取得登入紀錄',row.logout?timeOf(row.logout):'—',logoutLabel(row.logout)]);
+   if(sessions)return cells([sessionMember(row),row.login?timeOf(row.login):'未取得登入紀錄',row.logout?timeOf(row.logout):'—',logoutLabel(row.logout)]);
    const meta=auditMeta(row),forced=meta.kind==='force_logout';
    return cells([timeOf(row),row.name||'—',row.username||'—',row.groupName||'—',meta.page||'—',forced?'強制登出':actionLabel(row.action),meta.target||row.item||'—',meta.changed?.join('、')||'—']);
   },headers.length,true)+'</tbody></table>':'沒有符合條件的紀錄';
