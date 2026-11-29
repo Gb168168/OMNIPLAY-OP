@@ -423,7 +423,7 @@ Pagcor Approval 依此平台授權；未指定則無法查看受限資料。|Pag
 ☁️ 已同步|☁️ Synced
 ☁️ 試算表儲存中…|☁️ Saving spreadsheet…
 目前登入者|Active Sessions
-每 30 秒更新；列出最近 5 分鐘仍有使用的連線|Refreshes every 30 seconds. Shows connections active within the last 5 minutes.
+每 60 秒更新；列出最近 5 分鐘仍有使用的連線|Refreshes every 60 seconds. Shows connections active within the last 5 minutes.
 連線數|Connections
 最後回報|Last Active
 目前沒有登入中的連線|No active sessions
@@ -749,6 +749,7 @@ Rondo 的登入身分驗證失敗|Rondo's login identity verification failed
 客戶版遊戲資料尚未同步，請聯絡管理員|Customer game information has not been synced. Contact an administrator.
 人員必須有識別碼及所屬群組|Members must have an ID and assigned group
 個項目|items
+閒置逾時登出|Signed out due to inactivity
 已登出|Logged Out
 登入狀態檢查|Login Status Check
 讀取帳號權限|Loading Account Permissions
