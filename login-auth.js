@@ -56,10 +56,34 @@ async function loadSourceNetwork() {
   }
 }
 
+const zhCities = {
+  TW: {taipei:'台北', 'new taipei':'新北', taoyuan:'桃園', taichung:'台中', tainan:'台南',
+    kaohsiung:'高雄', keelung:'基隆', hsinchu:'新竹', chiayi:'嘉義', changhua:'彰化',
+    nantou:'南投', miaoli:'苗栗', yilan:'宜蘭', hualien:'花蓮', taitung:'台東',
+    pingtung:'屏東', douliu:'斗六', magong:'馬公'},
+  PH: {manila:'馬尼拉', 'quezon city':'奎松市', makati:'馬卡蒂', pasay:'帕賽', pasig:'帕西格',
+    taguig:'達義', cebu:'宿霧', 'cebu city':'宿霧市', davao:'達沃'},
+  US: {'los angeles':'洛杉磯', 'san francisco':'舊金山', 'new york':'紐約', seattle:'西雅圖',
+    'san jose':'聖荷西', 'san diego':'聖地牙哥', chicago:'芝加哥', dallas:'達拉斯'},
+  JP: {tokyo:'東京', osaka:'大阪', nagoya:'名古屋'},
+  KR: {seoul:'首爾', busan:'釜山'},
+  SG: {singapore:'新加坡'},
+  HK: {'hong kong':'香港'},
+  MO: {macao:'澳門', macau:'澳門'}
+};
+
 function displaySourceRegion(row) {
-  if (!row.sourceCountry) return row.sourceCity || '—';
-  const country = new Intl.DisplayNames(['en'], {type:'region'}).of(row.sourceCountry);
-  return [...new Set([country, row.sourceCity].filter(Boolean))].join(' · ');
+  const chinese = !document.documentElement.lang.startsWith('en');
+  const locale = chinese ? 'zh-Hant-TW' : 'en';
+  const country = row.sourceCountry
+    ? (chinese && row.sourceCountry === 'TW' ? '台灣' : new Intl.DisplayNames([locale], {type:'region'}).of(row.sourceCountry))
+    : '';
+  const city = row.sourceCity || '';
+  const cityKey = city.trim().toLowerCase().replace(/ city$/, '');
+  const label = chinese
+    ? zhCities[row.sourceCountry]?.[city.toLowerCase()] || zhCities[row.sourceCountry]?.[cityKey] || city
+    : city;
+  return [...new Set([country, label].filter(Boolean))].join(' · ') || '—';
 }
 
 function renderActiveConnections(connections) {
