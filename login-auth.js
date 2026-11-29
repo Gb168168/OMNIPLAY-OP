@@ -15,7 +15,7 @@ function canViewAudit(session=window.__omniplaySession){return!!session&&(sessio
 async function recordAudit(account,action,item=''){try{await addDoc(auditRef(),{authUid:account.authUid||'',username:account.username||'',name:account.name||account.username||'',groupName:account.groupName||'',action,item:String(item||''),createdAt:serverTimestamp(),createdAtIso:new Date().toISOString()})}catch(error){console.warn('audit log',error)}}
 function auditAction(action){return ({login:'登入',logout:'登出',download:'下載'})[action]||'其他'}
 function auditTime(value){const date=value?.toDate?.()||new Date(value||0);return Number.isNaN(date.getTime())?'—':date.toLocaleString('zh-TW',{hour12:false})}
-async function showAuditLog(){const {openAudit}=await import('./audit-log-filter.js?v=audit-layout-1');return openAudit()}
+async function showAuditLog(){const {openAudit}=await import('./audit-log-filter.js?v=audit-english-labels-1');return openAudit()}
 
 const PRESENCE_KEY='omniplay-active-connection-v1';let presenceRef=null,presenceTimer=null,presenceUnsubscribe=null,presenceBusy=false;
 function presenceClient() {
@@ -108,9 +108,13 @@ function renderActiveConnections(connections) {
     }
   }
   const rows = [...sessions.values()].sort((a, b) => (b.lastSeen?.toMillis() || 0) - (a.lastSeen?.toMillis() || 0));
-  return `<details><summary>${rows.length} 個工作階段（${connections.length} 筆連線）</summary>
+  const english = document.documentElement.lang.startsWith('en');
+  const summary = english
+    ? `${rows.length} ${rows.length === 1 ? 'session' : 'sessions'} (${connections.length} ${connections.length === 1 ? 'connection' : 'connections'})`
+    : `${rows.length} 個工作階段（${connections.length} 筆連線）`;
+  return `<details><summary>${summary}</summary>
     <div style="overflow-x:auto"><table style="width:100%">
-      <thead><tr><th>裝置／瀏覽器</th><th>分頁數</th><th>${document.documentElement.lang.startsWith('en') ? 'First Connected' : '首次連線'}</th><th>${document.documentElement.lang.startsWith('en') ? 'Source IP' : '來源 IP'}</th><th>${document.documentElement.lang.startsWith('en') ? 'Region' : '地區'}</th></tr></thead>
+      <thead><tr><th>${english ? 'Device / Browser' : '裝置／瀏覽器'}</th><th>${english ? 'Tabs' : '分頁數'}</th><th>${document.documentElement.lang.startsWith('en') ? 'First Connected' : '首次連線'}</th><th>${document.documentElement.lang.startsWith('en') ? 'Source IP' : '來源 IP'}</th><th>${document.documentElement.lang.startsWith('en') ? 'Region' : '地區'}</th></tr></thead>
       <tbody>${rows.map(row => `<tr><td>${esc(row.deviceLabel || '未記錄')}</td><td>${row.count}</td><td>${row.startedAt ? esc(auditTime(row.startedAt)) : '—'}</td><td>${esc(row.sourceIp || '—')}</td><td>${esc(displaySourceRegion(row))}</td></tr>`).join('')}</tbody>
     </table></div>
   </details>`;
