@@ -33,6 +33,10 @@ export async function openAudit(){
  const profiles=window.__omniplaySession?.superAdmin ? await getDocs(collection(db,'omniplay-member-access')).then(result=>new Map(result.docs.map(doc=>[doc.id,doc.data().platformId]))).catch(()=>new Map()) : new Map();
  dialog.classifyAuditRow=window.makeAuditClassifier?.(profiles) || (row=>row.groupName || '未分平台');
  window.showOmniplayActiveSessions?.(dialog);
+ const activeRefresh=setInterval(()=>{
+  if(dialog.open&&selected==='sessions'&&!document.hidden)window.showOmniplayActiveSessions?.(dialog);
+ },30_000);
+ dialog.addEventListener('close',()=>clearInterval(activeRefresh),{once:true});
  const cells=values=>'<tr>'+values.map(value=>'<td>'+esc(value)+'</td>').join('')+'</tr>';
  const sessionMember=({name,username})=>name&&username&&name!==username?`${name}（${username}）`:name||username||'—';
  const inRange=row=>(!from.value||dayOf(row)>=from.value)&&(!to.value||dayOf(row)<=to.value)&&(!group.value||row.groupName===group.value);
@@ -46,11 +50,14 @@ export async function openAudit(){
   const sessions=selected==='sessions';
   const filtered=(sessions?auditSessions(rows):auditOperations(rows)).filter(row=>inRange(sessions?(row.login||row.logout):row));
   count.textContent=filtered.length+' 筆';
-  const headers=sessions?['人員／帳號','登入時間','登出時間','狀態']:['時間','操作人員','帳號','群組','頁面','動作','項目／對象','變更欄位'];
+  const headers=sessions?['人員／帳號','登入時間','登出時間','狀態']:['時間','操作人員','帳號','群組','頁面','動作','標題','項目／對象','變更欄位'];
   body.innerHTML=filtered.length?'<table style="width:100%;border-collapse:collapse;font-size:13px"><thead><tr>'+headers.map(value=>'<th>'+value+'</th>').join('')+'</tr></thead><tbody>'+groupAuditRows(filtered, row=>dialog.classifyAuditRow({...row,platformId:auditMeta(row).platformId}), row=>{
    if(sessions)return cells([sessionMember(row),row.login?timeOf(row.login):'未取得登入紀錄',row.logout?timeOf(row.logout):'—',logoutLabel(row.logout)]);
    const meta=auditMeta(row),forced=meta.kind==='force_logout';
-   return cells([timeOf(row),row.name||'—',row.username||'—',row.groupName||'—',meta.page||'—',forced?'強制登出':actionLabel(row.action),meta.target||row.item||'—',meta.changed?.join('、')||'—']);
+   const download=row.action==='download';
+   const title=(english?meta.titleEn||meta.titleZh:meta.titleZh||meta.titleEn)||meta.title||(download&&!meta.target?row.item:'');
+   const target=meta.target||(!title?row.item:'')||'—';
+   return cells([timeOf(row),row.name||'—',row.username||'—',row.groupName||'—',meta.page||'—',forced?'強制登出':actionLabel(row.action),title||'—',target,meta.changed?.join('、')||'—']);
   },headers.length,true)+'</tbody></table>':'沒有符合條件的紀錄';
   body.querySelectorAll('[data-audit-group-toggle]').forEach(button=>{
    button.onclick=()=>{
