@@ -1,4 +1,4 @@
-import { auditDate, auditMeta, auditSessions, auditOperations, logoutLabel, auditIdentity, groupAuditRows } from './audit-history-model.js?v=group-row-layout-1';
+import { auditDate, auditMeta, auditSessions, auditOperations, logoutLabel, auditIdentity, groupAuditRows } from './audit-history-model.js?v=idle-countdown-1';
 import { getDoc } from './member-access.js?v=20261026-api-entry-editor-1';
 import{getApps,initializeApp}from'https://www.gstatic.com/firebasejs/12.18.0/firebase-app.js';
 import{getFirestore,collection,doc,getDocs,query,orderBy,limit}from'https://www.gstatic.com/firebasejs/12.18.0/firebase-firestore.js';
@@ -32,10 +32,28 @@ export async function openAudit(){
  body.textContent='載入中…';dialog.showModal();
  const profiles=window.__omniplaySession?.superAdmin ? await getDocs(collection(db,'omniplay-member-access')).then(result=>new Map(result.docs.map(doc=>[doc.id,doc.data().platformId]))).catch(()=>new Map()) : new Map();
  dialog.classifyAuditRow=window.makeAuditClassifier?.(profiles) || (row=>row.groupName || '未分平台');
- window.showOmniplayActiveSessions?.(dialog);
+ const refreshInterval=60_000;
+ let refreshAt=Date.now()+refreshInterval;
+ const updateCountdown=()=>{
+  const countdown=dialog.querySelector('#activeSessionCountdown');
+  const english=document.documentElement.lang.startsWith('en');
+  if(countdown){
+   countdown.setAttribute('aria-label',english?'Refresh countdown':'重新整理倒數');
+   countdown.textContent=Math.max(0,Math.ceil((refreshAt-Date.now())/1000))+(english?' s':' 秒');
+  }
+ };
+ dialog.refreshActiveSessionCountdown=()=>{
+  refreshAt=Date.now()+refreshInterval;
+  void window.showOmniplayActiveSessions?.(dialog);
+  updateCountdown();
+  return true;
+ };
+ dialog.refreshActiveSessionCountdown();
  const activeRefresh=setInterval(()=>{
-  if(dialog.open&&selected==='sessions'&&!document.hidden)window.showOmniplayActiveSessions?.(dialog);
- },30_000);
+  if(!dialog.open||selected!=='sessions'||document.hidden)return;
+  if(Date.now()>=refreshAt)dialog.refreshActiveSessionCountdown();
+  else updateCountdown();
+ },1000);
  dialog.addEventListener('close',()=>clearInterval(activeRefresh),{once:true});
  const cells=values=>'<tr>'+values.map(value=>'<td>'+esc(value)+'</td>').join('')+'</tr>';
  const sessionMember=({name,username})=>name&&username&&name!==username?`${name}（${username}）`:name||username||'—';
