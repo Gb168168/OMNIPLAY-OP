@@ -201,7 +201,8 @@ async function prepareReleaseAudit(db,transaction,actor,action,item,previous){
  const event={
   action,createdAtIso:new Date().toISOString(),username:(actor.username||'').slice(0,100),
   name:(actor.name||actor.username||'').slice(0,100),groupName:(actor.groupName||'').slice(0,100),
-  item:JSON.stringify({page:'上架通知管理',target,notificationId:item.id,changed})
+  item:JSON.stringify({page:'上架通知管理',target,notificationId:item.id,changed,
+   titleZh:(item.titleZh||item.title||'').slice(0,180),titleEn:(item.titleEn||'').slice(0,180)})
  };
  return {ref,rows:[event,...(snapshot.data()?.rows||[])].slice(0,500)};
 }
