@@ -1,4 +1,4 @@
-import { auditIdentity, groupAuditRows } from './audit-history-model.js?v=platform-audit-1';
+import { auditIdentity, groupAuditRows } from './audit-history-model.js?v=audit-layout-1';
 import { accessSession, BOOTSTRAP_UID, BOOTSTRAP_EMAIL } from './access-model.js?v=platform-audit-1';
 import { memberCredentials, ADMIN_UID, ADMIN_EMAIL, ADMIN_USERNAME } from './member-model.js?v=20261026-api-entry-editor-1';
 import{getApps,initializeApp}from'https://www.gstatic.com/firebasejs/12.18.0/firebase-app.js';
@@ -15,7 +15,7 @@ function canViewAudit(session=window.__omniplaySession){return!!session&&(sessio
 async function recordAudit(account,action,item=''){try{await addDoc(auditRef(),{authUid:account.authUid||'',username:account.username||'',name:account.name||account.username||'',groupName:account.groupName||'',action,item:String(item||''),createdAt:serverTimestamp(),createdAtIso:new Date().toISOString()})}catch(error){console.warn('audit log',error)}}
 function auditAction(action){return ({login:'登入',logout:'登出',download:'下載'})[action]||'其他'}
 function auditTime(value){const date=value?.toDate?.()||new Date(value||0);return Number.isNaN(date.getTime())?'—':date.toLocaleString('zh-TW',{hour12:false})}
-async function showAuditLog(){const {openAudit}=await import('./audit-log-filter.js?v=platform-audit-1');return openAudit()}
+async function showAuditLog(){const {openAudit}=await import('./audit-log-filter.js?v=audit-layout-1');return openAudit()}
 
 const PRESENCE_KEY='omniplay-active-connection-v1';let presenceRef=null,presenceTimer=null,presenceUnsubscribe=null,presenceBusy=false;
 function presenceClient() {
@@ -45,11 +45,11 @@ async function loadSourceNetwork() {
       cache: 'no-store', credentials: 'omit', signal: AbortSignal.timeout(3000)
     });
     if (!response.ok) return {};
-    const { ip, country, region } = await response.json();
+    const { ip, country, city } = await response.json();
     return typeof ip === 'string' && /^[0-9a-fA-F:.]{3,45}$/.test(ip) ? {
       sourceIp: ip,
       sourceCountry: typeof country === 'string' && /^[A-Z]{2}$/.test(country) ? country : '',
-      sourceRegion: typeof region === 'string' ? region.slice(0,64) : ''
+      sourceCity: typeof city === 'string' ? city.slice(0,64) : ''
     } : {};
   } catch {
     return {};
@@ -57,10 +57,9 @@ async function loadSourceNetwork() {
 }
 
 function displaySourceRegion(row) {
-  if (!row.sourceCountry) return row.sourceRegion || '—';
-  const locale = document.documentElement.lang || 'zh-Hant';
-  const country = new Intl.DisplayNames([locale], {type:'region'}).of(row.sourceCountry);
-  return [...new Set([country, row.sourceRegion].filter(Boolean))].join(' · ');
+  if (!row.sourceCountry) return row.sourceCity || '—';
+  const country = new Intl.DisplayNames(['en'], {type:'region'}).of(row.sourceCountry);
+  return [...new Set([country, row.sourceCity].filter(Boolean))].join(' · ');
 }
 
 function renderActiveConnections(connections) {
@@ -81,7 +80,7 @@ function renderActiveConnections(connections) {
       session.deviceLabel = row.deviceLabel || session.deviceLabel;
       session.sourceIp = row.sourceIp;
       session.sourceCountry = row.sourceCountry;
-      session.sourceRegion = row.sourceRegion;
+      session.sourceCity = row.sourceCity;
     }
   }
   const rows = [...sessions.values()].sort((a, b) => (b.lastSeen?.toMillis() || 0) - (a.lastSeen?.toMillis() || 0));
@@ -118,7 +117,7 @@ if (!existing.exists()) {
 }
 
 presenceUnsubscribe=onSnapshot(presenceRef,snap=>{if(snap.exists()&&snap.data().revoked){alert('管理者已將此帳號強制登出');logout('forced')}},error=>console.warn('active connection listener',error));let lastHeartbeat=Date.now();const heartbeat=async()=>{if(presenceBusy||!getAuth().currentUser||Date.now()-lastHeartbeat<120000)return;lastHeartbeat=Date.now();presenceBusy=true;try{await updateDoc(presenceRef,{lastSeen:serverTimestamp(),active:true})}catch(error){console.warn('connection heartbeat',error)}finally{presenceBusy=false}};presenceTimer=setInterval(heartbeat,120000);window.addEventListener('focus',heartbeat);document.addEventListener('visibilitychange',()=>{if(document.visibilityState==='visible')heartbeat()});window.addEventListener('pagehide',()=>{updateDoc(presenceRef,{active:false,lastSeen:serverTimestamp()}).catch(()=>{})});}catch(error){window.__omniplayPresenceError='目前登入者功能尚未啟用，請先發布新版 Firestore 規則。';console.warn('active sessions',error)}}
-async function showActiveSessions(dialog){let panel=dialog.querySelector('#activeSessionPanel');if(!panel){panel=document.createElement('section');panel.id='activeSessionPanel';panel.style.cssText='margin-bottom:20px;padding:14px;border:1px solid #d4e0ef;border-radius:10px;background:#f8fbff';(dialog.querySelector('#auditLogBody')||dialog.querySelector('#auditFilterBody')).before(panel)}panel.innerHTML='<div style="display:flex;justify-content:space-between;align-items:center"><div><strong>目前登入者</strong><small style="display:block;color:#64748b">每 2 分鐘回報；列出最近 5 分鐘仍有回報的連線</small></div><button class="secondary" id="refreshActiveSessions">重新整理</button></div><div id="activeSessionRows" style="margin-top:12px">載入中…</div>';panel.querySelector('#refreshActiveSessions').onclick=()=>showActiveSessions(dialog);const body=panel.querySelector('#activeSessionRows');try{const snap=await getDocs(query(collection(getFirestore(),'omniplay-active-sessions'),where('lastSeen','>',new Date(Date.now()-300000)))),groups=new Map();for(const doc of snap.docs){const row=auditIdentity(doc.data());if(!row.active||row.revoked)continue;const item=groups.get(row.authUid)||{...row,connections:[]};item.connections.push({...row,connectionId:doc.id});if((row.lastSeen?.toMillis?.()||0)>(item.lastSeen?.toMillis?.()||0))item.lastSeen=row.lastSeen;groups.set(row.authUid,item)}const ownerConfig=await getDoc(doc(getFirestore(),'omniplay-security','access')),protectedUid=ownerConfig.exists()?ownerConfig.data().ownerUid:BOOTSTRAP_UID;const rows=[...groups.values()];body.innerHTML=rows.length?'<table style="width:100%;font-size:13px"><thead><tr><th>帳號</th><th>群組</th><th>連線數</th><th>最後回報</th><th>操作</th></tr></thead><tbody>'+groupAuditRows(rows,dialog.classifyAuditRow || (row=>row.groupName || '未分平台'),row=>`<tr><td>${esc(row.username)}</td><td>${esc(row.groupName)}</td><td>${renderActiveConnections(row.connections)}</td><td>${esc(auditTime(row.lastSeen))}</td><td>${window.__omniplaySession?.canEdit&&row.authUid!==window.__omniplaySession.authUid&&row.authUid!==protectedUid?`<button class="secondary" data-force-logout="${esc(row.authUid)}" data-username="${esc(row.username)}">強制登出</button>`:'—'}</td></tr>`,5)+'</tbody></table>':'目前沒有登入中的連線';body.querySelectorAll('td,th').forEach(cell=>cell.style.cssText='text-align:left;padding:8px;border-bottom:1px solid #e2e8f0');body.querySelectorAll('[data-force-logout]').forEach(button=>button.onclick=async()=>{if(!confirm('確定將「'+button.dataset.username+'」的所有網站連線登出？'))return;button.disabled=true;try{const snap=await getDocs(query(collection(getFirestore(),'omniplay-active-sessions'),where('authUid','==',button.dataset.forceLogout)));for(let i=0;i<snap.docs.length;i+=200){const batch=writeBatch(getFirestore());for(const row of snap.docs.slice(i,i+200))batch.update(row.ref,{revoked:true,active:false,kickedAt:serverTimestamp(),kickedBy:getAuth().currentUser.uid});await batch.commit()}await recordAudit(window.__omniplaySession,'logout',JSON.stringify({kind:'force_logout',target:String(button.dataset.username||'').slice(0,80)}));await showActiveSessions(dialog);window.refreshOmniplayAudit?.()}catch(error){button.disabled=false;alert('強制登出失敗：'+(error.code||error.message))}})}catch(error){body.textContent=window.__omniplayPresenceError||'無法讀取目前登入者，請確認新版 Firestore 規則已發布。'}}
+async function showActiveSessions(dialog){let panel=dialog.querySelector('#activeSessionPanel');if(!panel){panel=document.createElement('section');panel.id='activeSessionPanel';panel.style.cssText='margin-bottom:20px;padding:14px;border:1px solid #d4e0ef;border-radius:10px;background:#f8fbff';(dialog.querySelector('#auditLogBody')||dialog.querySelector('#auditFilterBody')).before(panel)}panel.innerHTML='<div style="display:flex;justify-content:space-between;align-items:center"><div><strong>目前登入者</strong><small style="display:block;color:#64748b">每 2 分鐘回報；列出最近 5 分鐘仍有回報的連線</small></div><button class="secondary" id="refreshActiveSessions">重新整理</button></div><div id="activeSessionRows" style="margin-top:12px;overflow-x:auto">載入中…</div>';panel.querySelector('#refreshActiveSessions').onclick=()=>showActiveSessions(dialog);const body=panel.querySelector('#activeSessionRows');try{const snap=await getDocs(query(collection(getFirestore(),'omniplay-active-sessions'),where('lastSeen','>',new Date(Date.now()-300000)))),groups=new Map();for(const doc of snap.docs){const row=auditIdentity(doc.data());if(!row.active||row.revoked)continue;const item=groups.get(row.authUid)||{...row,connections:[]};item.connections.push({...row,connectionId:doc.id});if((row.lastSeen?.toMillis?.()||0)>(item.lastSeen?.toMillis?.()||0))item.lastSeen=row.lastSeen;groups.set(row.authUid,item)}const ownerConfig=await getDoc(doc(getFirestore(),'omniplay-security','access')),protectedUid=ownerConfig.exists()?ownerConfig.data().ownerUid:BOOTSTRAP_UID;const rows=[...groups.values()];body.innerHTML=rows.length?'<table style="width:100%;font-size:13px"><thead><tr><th>帳號</th><th>連線數</th><th>最後回報</th><th>操作</th></tr></thead><tbody>'+groupAuditRows(rows,dialog.classifyAuditRow || (row=>row.groupName || '未分平台'),row=>`<tr><td>${esc(row.username)}</td><td>${renderActiveConnections(row.connections)}</td><td>${esc(auditTime(row.lastSeen))}</td><td>${window.__omniplaySession?.canEdit&&row.authUid!==window.__omniplaySession.authUid&&row.authUid!==protectedUid?`<button class="secondary" data-force-logout="${esc(row.authUid)}" data-username="${esc(row.username)}">強制登出</button>`:'—'}</td></tr>`,4)+'</tbody></table>':'目前沒有登入中的連線';body.querySelectorAll('td,th').forEach(cell=>cell.style.cssText='text-align:'+(cell.hasAttribute('colspan')?'center':'left')+';padding:8px;white-space:nowrap;border-bottom:1px solid #e2e8f0');body.querySelectorAll('[data-force-logout]').forEach(button=>button.onclick=async()=>{if(!confirm('確定將「'+button.dataset.username+'」的所有網站連線登出？'))return;button.disabled=true;try{const snap=await getDocs(query(collection(getFirestore(),'omniplay-active-sessions'),where('authUid','==',button.dataset.forceLogout)));for(let i=0;i<snap.docs.length;i+=200){const batch=writeBatch(getFirestore());for(const row of snap.docs.slice(i,i+200))batch.update(row.ref,{revoked:true,active:false,kickedAt:serverTimestamp(),kickedBy:getAuth().currentUser.uid});await batch.commit()}await recordAudit(window.__omniplaySession,'logout',JSON.stringify({kind:'force_logout',target:String(button.dataset.username||'').slice(0,80)}));await showActiveSessions(dialog);window.refreshOmniplayAudit?.()}catch(error){button.disabled=false;alert('強制登出失敗：'+(error.code||error.message))}})}catch(error){body.textContent=window.__omniplayPresenceError||'無法讀取目前登入者，請確認新版 Firestore 規則已發布。'}}
 
 window.showOmniplayActiveSessions=showActiveSessions;
 function installDownloadAudit(session){document.addEventListener('click',event=>{const target=event.target.closest?.('a[download],button,[role="button"]');if(!target||target.closest('#auditLogDialog,#auditFilterDialog')||target.closest('.audit-log-btn'))return;const label=(target.getAttribute('download')||target.title||target.getAttribute('aria-label')||target.textContent||'').trim();if(/下載|download/i.test(label))recordAudit(session,'download',label.slice(0,180))},true)}
