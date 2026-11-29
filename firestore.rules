@@ -250,7 +250,8 @@ service cloud.firestore {
         && request.resource.data.diff(resource.data).affectedKeys().hasOnly(['lastSeen','active','browserId','deviceLabel','sourceIp','sourceCountry','sourceRegion','sourceCity','platformId'])
         && validPresenceClient()
         && request.resource.data.lastSeen == request.time && request.resource.data.active is bool;
-      allow update: if isAdmin() && resource.data.authUid != ownerUid() && resource.data.authUid != request.auth.uid
+      allow update: if isAdmin() && ((isOwner() && resource.data.authUid == request.auth.uid)
+        || (resource.data.authUid != ownerUid() && resource.data.authUid != request.auth.uid))
         && request.resource.data.diff(resource.data).affectedKeys().hasOnly(['revoked','active','kickedAt','kickedBy'])
         && request.resource.data.revoked == true && request.resource.data.active == false
         && request.resource.data.kickedAt == request.time && request.resource.data.kickedBy == request.auth.uid;
