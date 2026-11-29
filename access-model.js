@@ -8,7 +8,7 @@ export function accessSession(user, config, profile, view) {
     if (ownerUid !== BOOTSTRAP_UID && (!profile?.enabled || profile.username?.toLowerCase() !== 'rondo')) return null;
     return { authUid: user.uid, username: ownerUid === BOOTSTRAP_UID ? BOOTSTRAP_EMAIL : OWNER_USERNAME,
       name: ownerUid === BOOTSTRAP_UID ? BOOTSTRAP_EMAIL : OWNER_USERNAME,
-      groupId: profile?.groupId || '__admin__', groupName: '最高管理者', internal: true,
+      groupId: profile?.groupId || '__admin__', groupName: ownerUid === BOOTSTRAP_UID ? '最高管理者' : 'OMNIPLAY Support', internal: true,
       role: 'owner', superAdmin: true, canEdit: true, bootstrap: ownerUid === BOOTSTRAP_UID, allowedPages: [] };
   }
   if (user.uid === BOOTSTRAP_UID || !profile?.enabled) return null;
