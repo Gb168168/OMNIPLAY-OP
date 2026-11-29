@@ -18,7 +18,7 @@ export function auditIdentity(row) {
  return String(row.username || '').trim().toLowerCase() === 'rondo' && ['最高管理者','Owner'].includes(row.groupName)
   ? {...row,groupName:'OMNIPLAY Support'} : row;
 }
-export function groupAuditRows(rows, classify, render, columns) {
+export function groupAuditRows(rows, classify, render, columns, collapsible = false) {
  const groups = new Map();
  for (const row of rows) {
   const label = classify(row);
@@ -27,6 +27,10 @@ export function groupAuditRows(rows, classify, render, columns) {
  }
  return [...groups].map(([label, members]) => {
   const heading = String(label).replaceAll('&','&amp;').replaceAll('<','&lt;').replaceAll('>','&gt;');
-  return `<tr><th scope="rowgroup" colspan="${columns}" style="background:#eaf2fa">${heading}</th></tr>${members.map(render).join('')}`;
+  const title = collapsible
+   ? `<button type="button" class="secondary" data-audit-group-toggle aria-expanded="false"><span aria-hidden="true">▸</span> ${heading}（${members.length}）</button>`
+   : heading;
+  const records = members.map(render).join('');
+  return `<tr data-audit-group-heading><th scope="rowgroup" colspan="${columns}" style="background:#eaf2fa;text-align:center">${title}</th></tr>${collapsible ? records.replaceAll('<tr>', '<tr hidden>') : records}`;
  }).join('');
 }
