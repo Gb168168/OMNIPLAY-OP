@@ -28,9 +28,9 @@ export function groupAuditRows(rows, classify, render, columns, collapsible = fa
  return [...groups].map(([label, members]) => {
   const heading = String(label).replaceAll('&','&amp;').replaceAll('<','&lt;').replaceAll('>','&gt;');
   const title = collapsible
-   ? `<button type="button" class="secondary" data-audit-group-toggle aria-expanded="false"><span aria-hidden="true">▸</span> ${heading}（${members.length}）</button>`
-   : heading;
+   ? `<button type="button" class="audit-group-toggle" data-audit-group-toggle aria-expanded="false"><span aria-hidden="true">▸</span> <span>${heading}</span><span class="audit-group-count">${members.length}</span></button>`
+   : `<span class="audit-group-label">${heading}</span>`;
   const records = members.map(render).join('');
-  return `<tr data-audit-group-heading><th scope="rowgroup" colspan="${columns}" style="background:#eaf2fa;text-align:center">${title}</th></tr>${collapsible ? records.replaceAll('<tr>', '<tr hidden>') : records}`;
+  return `<tr data-audit-group-heading><th scope="rowgroup" colspan="${columns}">${title}</th></tr>${collapsible ? records.replaceAll('<tr>', '<tr hidden>') : records}`;
  }).join('');
 }
