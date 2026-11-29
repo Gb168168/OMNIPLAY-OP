@@ -800,6 +800,22 @@ function platformDirectoryGroups(customers, accessGroups=state.customerGroups){
  if(available.size)sections.push({children:[...available],ungrouped:true});
  return orderSections(sections);
 }
+window.makeAuditClassifier = (profiles = new Map()) => {
+ const platforms = new Map(), accounts = new Map();
+ const normalize = value => String(value || '').trim().toLowerCase();
+ for (const section of platformDirectoryGroups(state.customers)) {
+  const label = section.ungrouped ? '未分平台' : section.parentName;
+  for (const platform of section.children) {
+   platforms.set(platform.id, label);
+   for (const key of [platform.username, platform.domain].map(normalize).filter(Boolean)) {
+    accounts.set(key, accounts.has(key) && accounts.get(key) !== label ? null : label);
+   }
+  }
+ }
+ return row => platforms.get(row.platformId || profiles.get(row.authUid))
+  || accounts.get(normalize(row.username)) || row.groupName || '未分平台';
+};
+
 function renderCustomers({editedId}={}){if(pendingGroupPermissions?.(()=>renderCustomers({editedId})))return;if(!canAccessPlatformList()){alert('此帳號沒有「所有平台列表」權限');renderPage();return}
 const oldViewport=$('#workspace .platform-table-wrap');
 const previousSearch=$('#platformDirectorySearch')?.value||'';
