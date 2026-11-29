@@ -423,7 +423,7 @@ Pagcor Approval 依此平台授權；未指定則無法查看受限資料。|Pag
 ☁️ 已同步|☁️ Synced
 ☁️ 試算表儲存中…|☁️ Saving spreadsheet…
 目前登入者|Active Sessions
-每 2 分鐘回報；列出最近 5 分鐘仍有回報的連線|Updates every 2 minutes. Shows connections active within the last 5 minutes.
+每 30 秒更新；列出最近 5 分鐘仍有使用的連線|Refreshes every 30 seconds. Shows connections active within the last 5 minutes.
 連線數|Connections
 最後回報|Last Active
 目前沒有登入中的連線|No active sessions
@@ -783,6 +783,7 @@ OMNIPLAY｜API 串接指南|OMNIPLAY – API Integration Guide
 搜尋 Action、錯誤碼或問題…|Search actions, error codes, or questions…
 處理責任：|Responsible Party:
 內部說明（客戶不會收到）|Internal Notes (staff only)
+標題|Title
 說明標題|Note Title
 英文標題（選填）|English Title (optional)
 對應欄位（選填，例如 gameCount、status.9001）|Related Field (optional, e.g. gameCount or status.9001)
