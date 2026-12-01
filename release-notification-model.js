@@ -32,9 +32,12 @@ export function notificationHasNoReleaseDate(item){return isPordNotification(ite
 export function notificationCategory(item){const category=String(item.typeCategory||'').replace(/^(特選遊戲|首發)$/,'特選');return ['流程','首發','特選','其他'].includes(category)?category:(DEFAULT_NOTIFICATION_TYPES.find(type=>type.id===item.environment)?.category||'其他');}
 export function notificationTransition(item,types=DEFAULT_NOTIFICATION_TYPES){
  if(item.status!=='published')return null;
- const targets={'flow-uat':'flow-pord','flow-uat-no-dm':'flow-pord','flow-uat-dm':'flow-pord','selected-uat':'selected-pord','other-uat':'flow-pord',test:'flow-pord'};
- const target=types.find(type=>type.id===targets[item.environment]);
- return target?{typeId:target.id,targetName:target.name,label:'轉 PROD'}:null;
+ const legacyNoDm=['flow-uat','other-uat','test'].includes(item.environment)
+  && (item.templateVariant==='no-dm'||/無\s*DM|without\s+DM/i.test(item.typeName||''));
+ const environment=legacyNoDm?'flow-uat-no-dm':item.environment;
+ const targets={'flow-uat':'flow-pord','flow-uat-no-dm':'flow-uat-dm','flow-uat-dm':'flow-pord','selected-uat':'selected-pord','other-uat':'flow-pord',test:'flow-pord'};
+ const target=types.find(type=>type.id===targets[environment]);
+ return target?{typeId:target.id,targetName:target.name,label:target.id==='flow-uat-dm'?'轉補 DM':'轉 PROD'}:null;
 }
 export function buildReleaseNotification(input,{uid,name,game,groups,now=new Date().toISOString(),id,types}){
  if(!uid||!id||!game?.id)throw new Error('請選擇遊戲並確認登入狀態');
