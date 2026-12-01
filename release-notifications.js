@@ -3,7 +3,7 @@ import {prepareReleaseImage,uploadReleaseImages,readReleaseImage,MAX_RELEASE_IMA
 import {getFirestore,doc,collection,query,orderBy,limit,where,serverTimestamp,getDocs,getDoc,getDocFromCache,runTransaction,onSnapshot} from 'https://www.gstatic.com/firebasejs/12.18.0/firebase-firestore.js';
 import {getAuth} from 'https://www.gstatic.com/firebasejs/12.18.0/firebase-auth.js';
 import {gameListRows,preferredGameRows} from './game-list-source.js?v=20261020-pagcor-1';
-import {ENVIRONMENTS,NOTIFICATION_LIMIT,buildReleaseNotification,publicReleaseNotification,appendReleaseNotification,visibleReleaseNotifications,filterReleaseGames,defaultReleaseGroupIds,normalizeReleaseTypes,changeReleaseTypes,upgradeReleaseTypeConfig,isPordNotification,notificationCategory,notificationTransition,notificationHasNoReleaseDate} from './release-notification-model.js?v=uat-dm-transition-1';
+import {ENVIRONMENTS,NOTIFICATION_LIMIT,buildReleaseNotification,publicReleaseNotification,appendReleaseNotification,visibleReleaseNotifications,filterReleaseGames,defaultReleaseGroupIds,normalizeReleaseTypes,changeReleaseTypes,upgradeReleaseTypeConfig,isPordNotification,notificationCategory,notificationTransition,notificationHasNoReleaseDate,releaseFlowType} from './release-notification-model.js?v=release-transitions-2';
 const esc=value=>String(value??'').replace(/[&<>"']/g,c=>({'&':'&amp;','<':'&lt;','>':'&gt;','"':'&quot;',"'":'&#39;'}[c]));
 const english=()=>localStorage.getItem('omniplay-customer-language')==='en',label=(zh,en)=>english()?en:zh;
 const time=value=>{const date=new Date(value);return Number.isFinite(date.getTime())?date.toLocaleString(english()?'en-GB':'zh-TW',{timeZone:'Asia/Taipei',hour12:false}):'—';};
@@ -70,8 +70,7 @@ function releaseFlow(history){
  const sent=new Set();
  for(const item of history){
   if(item.status!=='published')continue;
-  const aliases={test:'flow-uat',production:'flow-pord','other-uat':'flow-uat','other-pord':'flow-pord'};
-  sent.add(item.templateVariant==='no-dm'&&item.environment==='flow-uat'?'flow-uat-no-dm':aliases[item.environment]||item.environment);
+  sent.add(releaseFlowType(item));
   if(item.environment==='combined'){sent.add('flow-uat');sent.add('flow-pord');}
  }
  let steps=['flow-uat','flow-pord'];
@@ -741,7 +740,7 @@ export function installReleaseNotifications({db=getFirestore(),state,openNotific
    let flowHistory=null,typeChosen=false,loadingFlow=false,flowFailed=false;
    const paintFlow=()=>{
     const id=form.elements.environment.value,{sent}=releaseFlow(flowHistory||[]);
-    const steps=selectedPeriodType(id)?['selected-uat','selected-pord',...(id==='first-pord-extension'||sent.has('first-pord-extension')?['first-pord-extension']:[])]:(['flow-uat-no-dm','flow-uat-dm'].includes(id)||(id==='flow-pord'&&(sent.has('flow-uat-dm')||sent.has('flow-uat-no-dm'))))?['flow-uat-no-dm','flow-uat-dm','flow-pord']:['flow-uat','flow-pord','other-uat','other-pord','combined'].includes(id)?['flow-uat','flow-pord']:id?[id]:[];
+    const steps=selectedPeriodType(id)?['selected-uat','selected-pord',...(id==='first-pord-extension'||sent.has('first-pord-extension')?['first-pord-extension']:[])]:(['flow-uat-no-dm','flow-uat-dm'].includes(id)||(id==='flow-pord'&&(sent.has('flow-uat-dm')||sent.has('flow-uat-no-dm'))))?['flow-uat-no-dm','flow-uat-dm','flow-pord']:['flow-uat','flow-pord','other-uat','other-pord','combined'].includes(id)?['flow-uat','flow-pord']:['schedule-change','schedule-updated'].includes(id)?['schedule-change','schedule-updated']:id?[id]:[];
      const names={'flow-uat':'UAT','flow-pord':'PROD','flow-uat-no-dm':'UAT（無 DM）','flow-uat-dm':'UAT（補 DM）','selected-uat':'UAT 特選','selected-pord':'PROD 特選','first-pord-extension':'PROD 特選延長'};
     progress.innerHTML=steps.map(step=>{
      const name=names[step]||notificationTypes.find(type=>type.id===step)?.name||step;

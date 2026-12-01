@@ -30,14 +30,25 @@ export const NOTIFICATION_LIMIT=100;
 export function isPordNotification(item){return item?.environment==='production'||/P(?:ROD|ORD)/i.test(item?.typeName||item?.name||item?.environment||'');}
 export function notificationHasNoReleaseDate(item){return isPordNotification(item)||item?.environment==='materials'||/^(素材補充通知|Marketing Materials Update)$/i.test(item?.typeName||item?.name||'');}
 export function notificationCategory(item){const category=String(item.typeCategory||'').replace(/^(特選遊戲|首發)$/,'特選');return ['流程','首發','特選','其他'].includes(category)?category:(DEFAULT_NOTIFICATION_TYPES.find(type=>type.id===item.environment)?.category||'其他');}
-export function notificationTransition(item,types=DEFAULT_NOTIFICATION_TYPES){
- if(item.status!=='published')return null;
+export function releaseFlowType(item){
  const legacyNoDm=['flow-uat','other-uat','test'].includes(item.environment)
   && (item.templateVariant==='no-dm'||/無\s*DM|without\s+DM/i.test(item.typeName||''));
- const environment=legacyNoDm?'flow-uat-no-dm':item.environment;
- const targets={'flow-uat':'flow-pord','flow-uat-no-dm':'flow-uat-dm','flow-uat-dm':'flow-pord','selected-uat':'selected-pord','other-uat':'flow-pord',test:'flow-pord'};
- const target=types.find(type=>type.id===targets[environment]);
- return target?{typeId:target.id,targetName:target.name,label:target.id==='flow-uat-dm'?'轉補 DM':'轉 PROD'}:null;
+ const aliases={test:'flow-uat',production:'flow-pord','other-uat':'flow-uat','other-pord':'flow-pord','first-uat':'selected-uat','first-pord':'selected-pord'};
+ return legacyNoDm?'flow-uat-no-dm':aliases[item.environment]||item.environment;
+}
+export function notificationTransition(item,types=DEFAULT_NOTIFICATION_TYPES){
+ if(item.status!=='published')return null;
+ const targets={
+  'flow-uat':['flow-pord','轉 PROD'],
+  'flow-uat-no-dm':['flow-uat-dm','轉補 DM'],
+  'flow-uat-dm':['flow-pord','轉 PROD'],
+  'selected-uat':['selected-pord','轉 PROD 特選'],
+  'selected-pord':['first-pord-extension','延長通知'],
+  'schedule-change':['schedule-updated','轉調整完成通知']
+ };
+ const [id,label]=targets[releaseFlowType(item)]||[];
+ const target=types.find(type=>type.id===id);
+ return target?{typeId:target.id,targetName:target.name,label}:null;
 }
 export function buildReleaseNotification(input,{uid,name,game,groups,now=new Date().toISOString(),id,types}){
  if(!uid||!id||!game?.id)throw new Error('請選擇遊戲並確認登入狀態');
