@@ -1090,7 +1090,7 @@ function installGroupAccountSearch(dialog){
    row.className='group-manager-row';name.textContent=p.username;group.textContent=p.groupName;manage.type='button';manage.textContent='編輯';
    const target=state.customerGroups.find(g=>g.id===p.groupId);
    row.append(name,group);
-   if(target){const member=target.members?.find(m=>m.username.toLowerCase()===p.username.toLowerCase());manage.onclick=()=>openGroupMembers(target,member?.id);row.append(manage);}results.append(row);
+   if(target){const member=target.members?.find(m=>m.username.toLowerCase()===p.username.toLowerCase());manage.onclick=()=>manageMembersFromList(target,manage,member?.id);row.append(manage);}results.append(row);
   }
   if(!results.childElementCount)results.textContent=profiles?'找不到符合的帳號':'正在查詢帳號…';
  }
@@ -1105,7 +1105,7 @@ function openGroupMembers(g,editingId=null){if(!window.__omniplaySession?.superA
 #groupMemberForm label{min-width:0;color:#435675}
 #groupMemberForm .member-actions{grid-column:1/-1;display:flex;gap:8px;justify-content:flex-end}
 @media(max-width:720px){#groupMemberForm{grid-template-columns:1fr}}
-</style><details class="member-editor" ${editing?'open':''}><summary>${editing?'編輯人員':'＋ 新增人員'}</summary><form id="groupMemberForm" class="group-member-form"><label>人員名稱<input id="groupMemberName" required maxlength="60" value="${esc(editing?.name||'')}" placeholder="輸入姓名"/></label><label>登入帳號<input id="groupMemberUsername" required maxlength="80" value="${esc(editing?.username||'')}" autocomplete="off" placeholder="輸入登入帳號"/></label><label>登入密碼<input id="groupMemberPassword" required type="password" maxlength="120" value="${esc(editing?.password||'')}" autocomplete="new-password" placeholder="輸入登入密碼"/></label><div class="member-actions">${support&&editing&&editing.username.trim().toLowerCase()!=='rondo'&&window.manageGroupPerson?'<button type="button" class="secondary" data-manage-person="'+esc(editing.id)+'">管理此人</button>':''}<button class="primary" type="submit">${editing?'儲存變更':'建立帳號'}</button>${editing?'<button class="secondary" type="button" id="cancelMemberEdit">取消編輯</button>':''}</div></form></details><div class="group-member-list" data-support-roles="${support}">${g.members.length?g.members.map(member=>`<div class="group-member-row"><div class="customer-avatar">${esc((member.name||'?').slice(0,1).toUpperCase())}</div><div class="group-member-main"><strong>${esc(member.name)}</strong><span>帳號：${esc(member.username)}</span></div><button type="button" class="group-member-edit" data-member-edit="${member.id}">編輯</button><button type="button" class="group-member-delete" data-member-delete="${member.id}">刪除</button></div>`).join(''):'<div class="empty-mini"><div>👤</div><strong>尚未新增內部人員</strong><span>展開「新增人員」建立第一個帳號</span></div>'}</div><div class="dialog-actions"><button type="button" class="secondary" data-member-close>關閉</button></div></div>`;dialog.querySelectorAll('[data-member-close]').forEach(button=>button.onclick=()=>dialog.close());dialog.querySelector('#cancelMemberEdit')?.addEventListener('click',()=>openGroupMembers(g));if(!editing)mountSupportRoleField(dialog.querySelector('#groupMemberForm'),g,supportPermissionCategories());if(window.listGroupAccounts){
+</style><details class="member-editor" ${editing?'open':''}><summary>${editing?'編輯人員':'＋ 新增人員'}</summary><form id="groupMemberForm" class="group-member-form"><label>人員名稱<input id="groupMemberName" required maxlength="60" value="${esc(editing?.name||'')}" placeholder="輸入姓名"/></label><label>登入帳號<input id="groupMemberUsername" required maxlength="80" value="${esc(editing?.username||'')}" autocomplete="off" placeholder="輸入登入帳號"/></label><label>登入密碼<input id="groupMemberPassword" required type="password" maxlength="120" value="${esc(editing?.password||'')}" autocomplete="new-password" placeholder="輸入登入密碼"/></label><div class="member-actions">${support&&editing&&editing.username.trim().toLowerCase()!=='rondo'&&window.manageGroupPerson?'<button type="button" class="secondary" data-manage-person="'+esc(editing.id)+'">管理此人</button>':''}<button class="primary" type="submit">${editing?'儲存變更':'建立帳號'}</button>${editing?'<button class="secondary" type="button" id="cancelMemberEdit">取消編輯</button>':''}</div></form></details><div class="group-member-list" data-support-roles="${support}">${g.members.length?g.members.map(member=>`<div class="group-member-row"><div class="customer-avatar">${esc((member.name||'?').slice(0,1).toUpperCase())}</div><div class="group-member-main"><strong>${esc(member.name)}</strong><span>帳號：${esc(member.username)}</span></div><button type="button" class="group-member-edit" data-member-edit="${member.id}">編輯</button><button type="button" class="group-member-delete" data-member-delete="${member.id}">刪除</button></div>`).join(''):'<div class="empty-mini"><div>👤</div><strong>尚未新增內部人員</strong><span>展開「新增人員」建立第一個帳號</span></div>'}</div><div class="dialog-actions"><button type="button" class="secondary" data-member-close>← 返回群組分類管理</button></div></div>`;dialog.querySelectorAll('[data-member-close]').forEach(button=>button.onclick=()=>dialog.close());dialog.querySelector('#cancelMemberEdit')?.addEventListener('click',()=>openGroupMembers(g));if(!editing)mountSupportRoleField(dialog.querySelector('#groupMemberForm'),g,supportPermissionCategories());if(window.listGroupAccounts){
  const panel=dialog.querySelector('.group-member-list');
  window.listGroupAccounts().then(accounts=>{
   if(!panel.isConnected)return;
@@ -1147,15 +1147,52 @@ async function changeGroupCategory(action, group, name=''){
   state.customerGroups=groups;openGroupManager();
  } catch(error){alert(firebaseError(error));}
 }
+function rememberManagerPosition(button){
+ const manager=$('#groupManagerDialog');
+ const offsets=[];
+ for(let el=button.parentElement;el;el=el.parentElement){
+  offsets.push([el,el.scrollTop,el.scrollLeft]);
+  if(el===manager)break;
+ }
+ return ()=>{
+  if(!manager.open)manager.showModal();
+  if(button.isConnected)button.focus({preventScroll:true});
+  for(const [el,y,x] of offsets){el.scrollTop=y;el.scrollLeft=x;}
+ };
+}
+function manageMembersFromList(group,button,memberId){
+ const restore=rememberManagerPosition(button);
+ openGroupMembers(group,memberId);
+ const dialog=$('#groupMembersDialog');
+ if(dialog?.open)dialog.addEventListener('close',()=>{
+  if($('#groupManagerDialog').open)restore();
+ },{once:true});
+}
+function managePermissionsFromList(group,row){
+ if(!window.__omniplaySession?.superAdmin)return;
+ const restore=rememberManagerPosition(row.querySelector('.group-permissions'));
+ const workspace=$('#workspace'),viewport=workspace.querySelector('.platform-table-wrap');
+ const top=viewport?.scrollTop,left=viewport?.scrollLeft;
+ const directory=document.createDocumentFragment();
+ $('#groupManagerDialog').close();
+ directory.append(...workspace.childNodes);
+ editGroupPermissions(group,()=>{
+  workspace.replaceChildren(directory);
+  if(viewport)viewport.scrollTo(left,top);
+  const count=state.customers.filter(u=>u.groupId===group.id).length;
+  row.querySelector('.group-manager-main span').textContent=count+' 個平台・可看 '+group.allowedPages.length+' 個頁面';
+  restore();
+ });
+}
 function openGroupManager(){if(!canManageGroupCategories())return;const list=$('#groupManagerList');list.innerHTML='';if(!state.customerGroups.length)list.innerHTML='<div class="empty-mini"><div>👥</div><strong>尚無群組分類</strong><span>按下方按鈕新增第一個群組</span></div>';state.customerGroups.forEach(g=>{const count=state.customers.filter(u=>u.groupId===g.id).length,row=document.createElement('div');row.className='group-manager-row';row.innerHTML=`<div class="group-icon">👥</div><div class="group-manager-main"><strong>${esc(g.name)}</strong><span>${count} 個平台・可看 ${(g.allowedPages||[]).length} 個頁面</span></div><div class="group-manager-actions"><button type="button" class="group-members">人員管理</button><button type="button" class="group-permissions">群組可見內容</button><button type="button" class="group-edit">編輯</button><button type="button" class="group-delete" ${count?'disabled':''}>刪除</button></div>`;if(!window.__omniplaySession.superAdmin){
  for(const selector of ['.group-members','.group-permissions'])row.querySelector(selector).hidden=true;
  if(['omniplay','omniplay support'].includes(g.name.trim().toLowerCase()))for(const selector of ['.group-edit','.group-delete'])row.querySelector(selector).disabled=true;
 }
-row.querySelector('.group-members').onclick=()=>openGroupMembers(g);row.querySelector('.group-permissions').onclick=()=>{$('#groupManagerDialog').close();editGroupPermissions(g)};row.querySelector('.group-edit').onclick=()=>{const name=prompt('編輯群組名稱：',g.name)?.trim();if(!name||name===g.name)return;if(state.customerGroups.some(group=>group.id!==g.id&&String(group.name||'').trim().toLowerCase()===name.toLowerCase())){alert('已有相同名稱的群組');return}if(!window.__omniplaySession.superAdmin)return changeGroupCategory('rename',g,name);g.name=name;save();openGroupManager()};const del=row.querySelector('.group-delete');if(isSupportGroup(g)){const edit=row.querySelector('.group-edit');edit.disabled=del.disabled=true;edit.title=del.title='OMNIPLAY Support 是固定群組';}else if(count)del.title='請先將此群組的平台移到其他群組';del.onclick=()=>{if(isSupportGroup(g))return;if(count){alert(`「${g.name}」仍有 ${count} 個平台使用中，請先將平台移到其他群組。`);return}if(!confirm(`確定要刪除群組「${g.name}」嗎？\n刪除後無法復原。`))return;if(!window.__omniplaySession.superAdmin)return changeGroupCategory('delete',g);state.customerGroups=state.customerGroups.filter(group=>group.id!==g.id);save();openGroupManager()};list.append(row)});const dialog=$('#groupManagerDialog');if(window.manageGroupPerson && !dialog.querySelector('[data-account-search]')){const search=document.createElement('input');search.type='search';search.placeholder='搜尋登入帳號';search.setAttribute('aria-label','搜尋登入帳號');search.dataset.accountSearch='';const results=document.createElement('div');results.dataset.accountResults='';list.before(search,results);}installGroupAccountSearch(dialog);if(!dialog.open)dialog.showModal()}
+row.querySelector('.group-members').onclick=e=>manageMembersFromList(g,e.currentTarget);row.querySelector('.group-permissions').onclick=()=>managePermissionsFromList(g,row);row.querySelector('.group-edit').onclick=()=>{const name=prompt('編輯群組名稱：',g.name)?.trim();if(!name||name===g.name)return;if(state.customerGroups.some(group=>group.id!==g.id&&String(group.name||'').trim().toLowerCase()===name.toLowerCase())){alert('已有相同名稱的群組');return}if(!window.__omniplaySession.superAdmin)return changeGroupCategory('rename',g,name);g.name=name;save();openGroupManager()};const del=row.querySelector('.group-delete');if(isSupportGroup(g)){const edit=row.querySelector('.group-edit');edit.disabled=del.disabled=true;edit.title=del.title='OMNIPLAY Support 是固定群組';}else if(count)del.title='請先將此群組的平台移到其他群組';del.onclick=()=>{if(isSupportGroup(g))return;if(count){alert(`「${g.name}」仍有 ${count} 個平台使用中，請先將平台移到其他群組。`);return}if(!confirm(`確定要刪除群組「${g.name}」嗎？\n刪除後無法復原。`))return;if(!window.__omniplaySession.superAdmin)return changeGroupCategory('delete',g);state.customerGroups=state.customerGroups.filter(group=>group.id!==g.id);save();openGroupManager()};list.append(row)});const dialog=$('#groupManagerDialog');if(window.manageGroupPerson && !dialog.querySelector('[data-account-search]')){const search=document.createElement('input');search.type='search';search.placeholder='搜尋登入帳號';search.setAttribute('aria-label','搜尋登入帳號');search.dataset.accountSearch='';const results=document.createElement('div');results.dataset.accountResults='';list.before(search,results);}installGroupAccountSearch(dialog);if(!dialog.open)dialog.showModal()}
 let pendingGroupPermissions = null;
-function editGroupPermissions(g){if(!window.__omniplaySession?.superAdmin)return;g.allowedPages||=[];
+function editGroupPermissions(g,returnToManager=null){if(!window.__omniplaySession?.superAdmin)return;g.allowedPages||=[];
 const w=$('#workspace');
-w.innerHTML=`<div class="permission-top"><button id="backGroup" class="secondary">← 返回 ${esc(g.name)}</button></div><div class="admin-card permission-card"><div class="modal-head"><div><div class="eyebrow">GROUP PAGE ACCESS</div><h2>${esc(g.name)} 的群組權限</h2><p>依照「分類 → 頁面」顯示，勾選要開放給此群組查看的頁面。</p></div><div class="group-icon">👥</div></div><div id="permissionList" class="permission-list"></div><div class="permission-footer"><span id="permCount">已選 ${g.allowedPages.length} 個頁面</span><button id="savePerm" class="primary">儲存群組權限</button></div></div>`;
+w.innerHTML=`<div class="permission-top"><button id="backGroup" class="secondary">← 返回${returnToManager?"群組分類管理":" "+esc(g.name)}</button></div><div class="admin-card permission-card"><div class="modal-head"><div><div class="eyebrow">GROUP PAGE ACCESS</div><h2>${esc(g.name)} 的群組權限</h2><p>依照「分類 → 頁面」顯示，勾選要開放給此群組查看的頁面。</p></div><div class="group-icon">👥</div></div><div id="permissionList" class="permission-list"></div><div class="permission-footer"><span id="permCount">已選 ${g.allowedPages.length} 個頁面</span><button id="savePerm" class="primary">儲存群組權限</button></div></div>`;
 const l=$('#permissionList');
 const total=workspacePageIds().length;
 if(!total)l.innerHTML='<div class="empty-mini"><strong>目前沒有可設定的頁面</strong></div>';
@@ -1196,6 +1233,16 @@ notice.querySelector('[data-leave]').onclick=()=>{
    afterBack=run;history.back();
  }else run();
 };
+function finishPermissions(){
+ guard.abort();
+ if(returnToManager)returnToManager();else renderCustomers();
+}
+function backFromPermissions(){
+ if(hasHistoryEntry&&history.state?.groupPermissionDraft===g.id){
+  afterBack=finishPermissions;
+  history.back();
+ }else finishPermissions();
+}
 function addHistoryEntry(){
  if(hasHistoryEntry||!dirty())return;
  history.pushState({...history.state,groupPermissionDraft:g.id},'');
@@ -1206,8 +1253,8 @@ window.addEventListener('popstate',()=>{
  if(!hasHistoryEntry)return;
  hasHistoryEntry=false;
  if(afterBack){const action=afterBack;afterBack=null;action();return;}
- if(dirty()){addHistoryEntry();intercept(renderCustomers);}
- else renderCustomers();
+ if(dirty()){addHistoryEntry();intercept(finishPermissions);}
+ else finishPermissions();
 },options);
 window.addEventListener('click',event=>{
  const target=event.target.closest?.('button,a,summary,[role="button"]');
@@ -1223,10 +1270,10 @@ guard.signal.addEventListener('abort',()=>{
 window.addEventListener('beforeunload',event=>{if(dirty()){event.preventDefault();event.returnValue='';}},options);
 const observer=new MutationObserver(()=>{if(!l.isConnected){guard.abort();observer.disconnect();}});
 observer.observe(w,{childList:true});
-$('#backGroup').onclick=renderCustomers;
+$('#backGroup').onclick=backFromPermissions;
 $('#savePerm').onclick=async()=>{const rows=[...l.querySelectorAll('.permission-row[data-page-id]')],button=$('#savePerm'),allowedPages=rows.filter(x=>x.querySelector('input').checked).map(x=>x.dataset.pageId),pageOrder=rows.map(x=>x.dataset.pageId);
 button.disabled=true;inputs.forEach(input=>input.disabled=true);button.textContent='正在同步客戶權限…';
-try{const permissionsUpdatedAt=await saveGroupPermissions(db,g.id,allowedPages,pageOrder);Object.assign(g,{allowedPages,pageOrder,permissionMode:'custom',permissionsUpdatedAt});guard.abort();$('#cloudStatus').textContent='☁️ 群組權限已同步到客戶端';renderCustomers();alert('已核對雲端客戶資料，群組權限同步完成')}catch(error){inputs.forEach(input=>input.disabled=false);button.disabled=false;button.textContent='重試儲存群組權限';alert('權限同步失敗：'+firebaseError(error))}
+try{const permissionsUpdatedAt=await saveGroupPermissions(db,g.id,allowedPages,pageOrder);Object.assign(g,{allowedPages,pageOrder,permissionMode:'custom',permissionsUpdatedAt});baseline.splice(0,baseline.length,...inputs.map(input=>input.checked));$('#cloudStatus').textContent='☁️ 群組權限已同步到客戶端';backFromPermissions();alert('已核對雲端客戶資料，群組權限同步完成')}catch(error){inputs.forEach(input=>input.disabled=false);button.disabled=false;button.textContent='重試儲存群組權限';alert('權限同步失敗：'+firebaseError(error))}
 }}
 $('#customerBtn').onclick=renderCustomers;
 function updateNewItemFields(){const createCategory=$('#newItemCategory').value==='__new__',createPage=!createCategory||$('#newItemCreatePage').checked;$('#newItemCategoryField').classList.toggle('hidden',!createCategory);$('#newItemCategoryName').required=createCategory;$('#newItemCategoryName').disabled=!createCategory;$('#newItemPageChoice').classList.toggle('hidden',!createCategory);$('#newItemPageFields').classList.toggle('hidden',!createPage);$('#pageName').required=createPage;$('#pageName').disabled=!createPage;$('#pageType').disabled=!createPage;const parent=state.categories.find(category=>category.id===$('#newItemCategory').value),blocked=!createCategory&&parent&&!platformVisible(parent);$('#newItemPlatformVisible').disabled=!!blocked;if(blocked)$('#newItemPlatformVisible').checked=false;$('#newItemVisibilityHint').textContent=blocked?'此分類僅管理端可見；請先在分類的 ⋯ 開啟平台可見。':'關閉時僅管理端可見；開啟後所有平台都可查看。';}
