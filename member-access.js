@@ -20,6 +20,14 @@ function contentSignature(value) {
 }
 function sameContent(a,b){return contentSignature(a)===contentSignature(b)}
 function preserveLatestPermissions(incoming,latest){
+ // Directory rules are committed separately. Do not undo a change from another tab.
+ const currentRules=new Map((latest.customers||[]).map(row=>[row.id,row]));
+ for(const row of incoming.customers||[]){
+  const current=currentRules.get(row.id);
+  if(current)for(const key of ['uatPagcorRequired','prodPagcorRequired','directoryJackpots']){
+   if(key in current)row[key]=current[key];else delete row[key];
+  }
+ }
  for(const group of incoming.customerGroups||[]){const saved=(latest.customerGroups||[]).find(item=>item.id===group.id);if(saved?.permissionsUpdatedAt&&String(saved.permissionsUpdatedAt)>=String(group.permissionsUpdatedAt||'')){for(const key of ['allowedPages','pageOrder','permissionMode','permissionsUpdatedAt'])if(key in saved)group[key]=structuredClone(saved[key])}}
  return incoming;
 }
@@ -177,6 +185,8 @@ async function synchronize(db, workspace) {
     // Commit the root allowlist last so a new page is never exposed before its data exists.
     view.documentRevision=await digest(contentSignature([...writes.slice(1).map(([ref,value])=>[ref.id,value]),['shared-pages',view.categories]]));
     const root = writes.shift();
+    const priorView=oldViews.docs.find(item=>item.id===group.id)?.data();
+    if(priorView?.documentRevision===view.documentRevision&&sameContent(priorView,view))continue;
     const existingDocuments=await getDocs(collection(db,'omniplay-group-views',group.id,'documents'));
     const existing=new Map(existingDocuments.docs.map(item=>[item.id,item.data()]));
     for (let i = 0; i < writes.length; i += 200) {
