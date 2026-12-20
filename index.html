@@ -50,6 +50,14 @@ html[lang^="en"] .permission-page label{white-space:nowrap}
 #customerForm .platform-fields:has(label[hidden]) label:nth-last-child(2){grid-column:auto}
 </style>
 <script src="./edit-confirmations.js?v=dirty-fields-2" defer></script>
+<style>
+@media(max-width:700px){
+ /* Reserve space for the fixed idle reminder, including the safe area. */
+ html .compact-navigation .account-settings[open]>.account-settings-menu{bottom:calc(50px + env(safe-area-inset-bottom));max-height:calc(100dvh - 116px - env(safe-area-inset-bottom))}
+ #workspace.platform-list-workspace{padding-bottom:calc(46px + env(safe-area-inset-bottom))}
+ #workspace #platformDirectorySearch::placeholder{font-size:12px}
+}
+</style>
 </head>
 <body>
 <div id="startupStatus" role="status"><p id="startupMessage">正在載入登入畫面…</p></div>
