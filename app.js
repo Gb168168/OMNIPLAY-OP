@@ -874,8 +874,30 @@ window.makeAuditClassifier = (profiles = new Map()) => {
   || accounts.get(normalize(row.username)) || row.groupName || '未分平台';
 };
 
+function gameCustomerBlocks(children){
+ const buckets=new Map();
+ for(const row of children){
+  const name=String(row.name||'').toLowerCase().replace(/\s+/g,'');
+  const key=name?JSON.stringify([row.groupId||'',name]):row;
+  if(!buckets.has(key))buckets.set(key,[]);
+  buckets.get(key).push(row);
+ }
+ return [...buckets.values()];
+}
+function branchSummary(lines){
+ const domains=lines.map(u=>u.domain||u.username||'—');
+ const types=new Set(lines.map(u=>u.customerType||'—'));
+ const progress=new Map();
+ for(const u of lines){
+  const label=u.progress||'未設定';
+  progress.set(label,(progress.get(label)||0)+1);
+ }
+ return {domains:domains.join('、'),type:types.size===1?[...types][0]:'多種類型',
+  progress:[...progress].map(([label,n])=>label+' × '+n).join('、')};
+}
 function renderCustomers({editedId}={}){if(pendingGroupPermissions?.(()=>renderCustomers({editedId})))return;if(!canAccessPlatformList()){alert('此帳號沒有「所有平台列表」權限');renderPage();return}
 const oldViewport=$('#workspace .platform-table-wrap');
+const expandedLines=new Set(Array.from(oldViewport?.querySelectorAll('tr[data-branch-open="true"]')||[],tr=>tr.dataset.branchKey));
 const previousSearch=$('#platformDirectorySearch')?.value||'';
 const view=$('#directoryView')?.value==='game'?'game':'platform';
 const oldTop=oldViewport?.scrollTop||0;
@@ -928,7 +950,12 @@ w.innerHTML=`<style>
 .platform-list-workspace .platform-directory .platform-group-pill{display:inline-block;padding:3px 8px;background:#edf3fd;border-radius:6px;color:#315f9c;font-size:12px}
 .platform-list-workspace .platform-directory .platform-muted{color:#a0aabb}
 .platform-list-workspace .platform-directory .platform-notes{white-space:pre-wrap;overflow-wrap:anywhere;max-width:none;line-height:1.5}
-</style><div class="customer-hero"><div><div class="eyebrow">PLATFORM DIRECTORY</div><h2>所有平台列表</h2><p>${view==="game"?"依現有 GAME LIST 權限列出適用平台及域名。":"保留自訂分類，其餘依平台名稱、客戶域名分組。"}</p></div><div class="customer-tools">${window.__omniplayCanEdit?'<button class="secondary" id="directorySortBtn">'+(customerLanguage==='en'?'Arrange Groups':'編輯順序')+'</button>':''}${canManageGroupCategories()?'<button type="button" class="secondary" id="groupManagerBtn">'+(customerLanguage==='en'?'Group Categories':'群組分類管理')+'</button>':''}<button class="primary" id="newPlatform">＋ 新增平台</button></div></div><div class="directory-controls"><select id="directoryView" aria-label="檢視方式"><option value="platform">依平台</option><option value="game">依 GAME LIST</option></select><input type="search" id="platformDirectorySearch" aria-label="搜尋平台、域名或 GAME LIST 群組" placeholder="搜尋平台、域名或 GAME LIST 群組"><span id="directorySummary" role="status"></span></div><section class="platform-directory"><div class="platform-table-wrap"><table><thead><tr><th style="width:15%">平台名稱</th><th style="width:10%">客戶域名</th><th style="width:15%">所屬群組 / GAME LIST 權限</th><th style="width:10%">客戶類型</th><th style="width:12%">對接進度</th><th style="width:11%">上線日期</th><th style="width:14%">備註</th><th style="width:13%;text-align:right">操作</th></tr></thead><tbody id="platformRows"></tbody></table></div><div id="platformEmpty" class="empty-mini hidden"><strong>尚未建立平台</strong></div></section>`;
+.platform-directory .branch-toggle{border:0;background:transparent;color:#224778;cursor:pointer;font:inherit;font-weight:600;padding:5px 0;text-align:left}
+.platform-directory .branch-toggle small{margin-left:6px;color:#376396;background:#e5effc;padding:3px 6px;border-radius:6px;white-space:nowrap}
+.platform-directory .branch-summary td{overflow-wrap:anywhere;line-height:1.55}
+.platform-directory .branch-detail td:first-child strong{padding-left:14px;color:#587394;font-weight:400}
+.platform-directory tr[hidden]{display:none!important}
+</style><div class="customer-hero"><div><div class="eyebrow">PLATFORM DIRECTORY</div><h2>所有平台列表</h2><p>${view==="game"?"同一客戶的分線合併顯示，展開可查看及編輯各分線。":"保留自訂分類，其餘依平台名稱、客戶域名分組。"}</p></div><div class="customer-tools">${window.__omniplayCanEdit?'<button class="secondary" id="directorySortBtn">'+(customerLanguage==='en'?'Arrange Groups':'編輯順序')+'</button>':''}${canManageGroupCategories()?'<button type="button" class="secondary" id="groupManagerBtn">'+(customerLanguage==='en'?'Group Categories':'群組分類管理')+'</button>':''}<button class="primary" id="newPlatform">＋ 新增平台</button></div></div><div class="directory-controls"><select id="directoryView" aria-label="檢視方式"><option value="platform">依平台</option><option value="game">依 GAME LIST</option></select><input type="search" id="platformDirectorySearch" aria-label="搜尋平台、域名或 GAME LIST 群組" placeholder="搜尋平台、域名或 GAME LIST 群組"><span id="directorySummary" role="status"></span></div><section class="platform-directory"><div class="platform-table-wrap"><table><thead><tr><th style="width:15%">平台名稱</th><th style="width:10%">客戶域名</th><th style="width:15%">所屬群組 / GAME LIST 權限</th><th style="width:10%">客戶類型</th><th style="width:12%">對接進度</th><th style="width:11%">上線日期</th><th style="width:14%">備註</th><th style="width:13%;text-align:right">操作</th></tr></thead><tbody id="platformRows"></tbody></table></div><div id="platformEmpty" class="empty-mini hidden"><strong>尚未建立平台</strong></div></section>`;
 const rows=$('#platformRows');
 const search=$('#platformDirectorySearch');
 search.value=previousSearch;
@@ -948,18 +975,46 @@ sections.forEach(({children,ungrouped,parentName,relation})=>{
  heading.innerHTML=`<td colspan="8">${esc(parentName)} <span class="platform-relation">${esc(children.length===1&&relation==='相同所屬群組'?'所屬群組':relation)}</span></td>`;
  rows.append(heading);
  }
- children.forEach((u,childIndex)=>{
+ const blocks=view==='game'?gameCustomerBlocks(children):[children];
+ let childIndex=0;
+ for(const lines of blocks){
+ let summary=null;
+ if(view==='game'&&lines.length>1){
+  const first=lines[0],key=JSON.stringify([first.groupId||'',first.name]),info=branchSummary(lines);
+  summary=document.createElement('tr');
+  summary.className='platform-group-member branch-summary';
+  summary.dataset.branchKey=key;
+  summary.innerHTML=`<td><button type="button" class="branch-toggle"><span></span> ${esc(first.name)}<small>${lines.length} 分線</small></button></td>
+   <td>${esc(info.domains)}</td><td><span class="platform-group-pill">${esc(parentName)}</span></td>
+   <td>${esc(info.type)}</td><td>${esc(info.progress)}</td><td>${esc(new Set(lines.map(u=>u.launchDate||'')).size===1?formatLaunchDate(first.launchDate):'—')}</td><td>${lines.some(u=>u.notes)?'有備註':'—'}</td>
+   <td><div class="platform-action-row"><button type="button" class="platform-edit"></button></div></td>`;
+  const toggle=summary.querySelector('.branch-toggle'),action=summary.querySelector('.platform-edit');
+  const update=()=>{
+   const open=expandedLines.has(key);
+   summary.dataset.branchOpen=String(open);
+   toggle.querySelector('span').textContent=open?'▾':'▸';
+   action.textContent=open?'收合':'展開';
+   for(const button of [toggle,action])button.setAttribute('aria-expanded',String(open));
+  };
+  toggle.onclick=action.onclick=()=>{
+   if(expandedLines.has(key))expandedLines.delete(key);else expandedLines.add(key);
+   update();filterPlatformRows();
+  };
+  update();rows.append(summary);
+ }
+ lines.forEach(u=>{
  const group=groups.find(g=>g.id===u.groupId);
  const tr=document.createElement('tr');
  tr.dataset.live=String(['正式上線','正式發行'].includes(u.progress));
  tr.dataset.platformId=u.id;
- tr.className=[isGrouped?'platform-group-member':'platform-standalone',childIndex===children.length-1?'platform-block-end':''].filter(Boolean).join(' ');
+ tr.className=[isGrouped?'platform-group-member':'platform-standalone',summary?'branch-detail':'',childIndex++===children.length-1?'platform-block-end':''].filter(Boolean).join(' ');
  tr.innerHTML=`<td><strong>${esc(u.name||'未命名')}</strong></td><td>${esc(u.domain||u.username||'—')}</td><td>${group?'<span class="platform-group-pill">'+esc(group.name)+'</span>':'<span class="platform-muted">未設定</span>'}</td><td>${esc(u.customerType||'—')}</td><td>${esc(u.progress||'—')}</td><td>${esc(formatLaunchDate(u.launchDate))}</td><td><div class="platform-notes" title="${esc(u.notes||'')}">${esc(u.notes||'—')}</div></td><td><div class="platform-action-row">${ungrouped?'<button type="button" class="platform-create-category">建立分類</button>':''}<button type="button" class="platform-edit">編輯</button><button type="button" class="customer-delete">刪除</button></div></td>`;
  if(ungrouped)tr.querySelector('.platform-create-category').onclick=()=>openPlatformDirectoryEditor([u],u.name||'新分類');
  tr.querySelector('.platform-edit').onclick=()=>openCustomerDialog(u.groupId,u);
  tr.querySelector('.customer-delete').onclick=()=>{if(!confirm(`確定刪除平台「${u.name}」？`))return;state.customers=state.customers.filter(customer=>customer.id!==u.id);save();renderCustomers()};
  rows.append(tr);
  });
+ }
 });
 function filterPlatformRows(){
  const normalizeSearch=value=>value.toLowerCase().replace(/\s+/g,'');
@@ -968,7 +1023,13 @@ function filterPlatformRows(){
  let count;
  let heading=null;
  let matches=0;
+ let collapsed=false;
  for(const row of rows.rows){
+  if(row.classList.contains('branch-summary')){
+   row.hidden=!!query;
+   collapsed=!query&&row.dataset.branchOpen!=='true';
+   continue;
+  }
   if(row.classList.contains('platform-group-heading')){
    heading=row;
    heading.hidden=true;
@@ -977,7 +1038,7 @@ function filterPlatformRows(){
    continue;
   }
   const matchesQuery=[0,1,2].some(i=>normalizeSearch(row.cells[i].textContent).includes(query));
-  row.hidden=!matchesQuery;
+  row.hidden=!matchesQuery||(collapsed&&row.classList.contains('branch-detail'));
   if(matchesQuery){
    heading.hidden=false;
    matches++;
