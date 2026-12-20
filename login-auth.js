@@ -21,7 +21,7 @@ const PRESENCE_KEY='omniplay-active-connection-v1';
 const IDLE_TIMEOUT_MS=30*60_000;
 const IDLE_WARNING_MS=5*60_000;
 
-function showIdleWarning(button,remaining){
+function showIdleWarning(button,remaining,setTabPrefix){
   const seconds=Math.ceil(remaining/1000);
   const time=String(Math.floor(seconds/60)).padStart(2,'0')+':'+String(seconds%60).padStart(2,'0');
   const en=document.documentElement.lang==='en';
@@ -29,6 +29,7 @@ function showIdleWarning(button,remaining){
   const urgent=seconds<=60;
   button.style.cssText='position:fixed;z-index:9000;white-space:nowrap;font:600 13px/20px system-ui;font-variant-numeric:tabular-nums;padding:3px 10px;min-height:0;height:28px;border-radius:7px;cursor:pointer;border:1px solid currentColor;right:12px;bottom:12px;'+
     (urgent?'background:#fff1f2;color:#b91c1c':'background:#fffbeb;color:#92400e');
+  setTabPrefix((urgent?'🔴 ':'🟠 ')+time+(en?' to logout · ':' 後登出 · '));
   if(!button.isConnected)document.body.append(button);
   const bar=document.querySelector('.session-controls')?.getBoundingClientRect();
   if(!bar||bar.top<0||bar.bottom>innerHeight)return;
@@ -55,17 +56,33 @@ function trackSessionActivity(session) {
   const warning=document.createElement('button');
   warning.type='button';
   let timer;
+  let tabPrefix='';
+  const titleNode=document.querySelector('title');
+  const titleObserver=new MutationObserver(()=>setTabPrefix(tabPrefix));
+  function setTabPrefix(next){
+    if(!next&&!tabPrefix)return;
+    titleObserver.disconnect();
+    const current=document.title;
+    const page=tabPrefix&&current.startsWith(tabPrefix)?current.slice(tabPrefix.length):current;
+    tabPrefix=next;
+    if(current!==next+page)document.title=next+page;
+    if(next&&titleNode)titleObserver.observe(titleNode,{childList:true,characterData:true,subtree:true});
+  }
+  function clearWarning(){
+    warning.remove();
+    setTabPrefix('');
+  }
   const checkIdle=()=>{
     const sharedActivity=Number(localStorage.getItem(storageKey))||0;
     clearTimeout(timer);
     const remaining=IDLE_TIMEOUT_MS-(Date.now()-Math.max(latestActivity,sharedActivity));
     if(remaining>0){
-      if(remaining>IDLE_WARNING_MS)warning.remove();
-      else showIdleWarning(warning,remaining);
+      if(remaining>IDLE_WARNING_MS)clearWarning();
+      else showIdleWarning(warning,remaining,setTabPrefix);
       timer=setTimeout(checkIdle,remaining>IDLE_WARNING_MS?remaining-IDLE_WARNING_MS:Math.min(1000,remaining));
       return false;
     }
-    warning.remove();
+    clearWarning();
     void logout('idle');
     return true;
   };
@@ -82,7 +99,7 @@ function trackSessionActivity(session) {
   window.addEventListener('focus',checkIdle,options);
   document.addEventListener('visibilitychange',()=>{if(!document.hidden)checkIdle()},options);
   window.addEventListener('storage',event=>{if(event.key===storageKey)checkIdle()},options);
-  stopActivityTracking=()=>{controller.abort();clearTimeout(timer);warning.remove()};
+  stopActivityTracking=()=>{controller.abort();clearTimeout(timer);clearWarning()};
   const reportActivity=async()=>{
     if(checkIdle()||presenceBusy||!presenceRef||!getAuth().currentUser||latestActivity<=reportedActivity||Date.now()-latestActivity>=300_000)return;
     const activity=latestActivity;
