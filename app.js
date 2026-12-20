@@ -8,7 +8,7 @@ import { ensureGameInformationPage, renderGameInformationPage } from './game-inf
 import { gameListRows, preferredGameRows } from './game-list-source.js?v=20261020-pagcor-1';
 import { isInternalReferenceCategory, ensureCustomerOpPage, platformVisible } from './member-model.js?v=20261026-api-entry-editor-1';
 import { getDoc, setDoc, saveGroupPermissions, getCustomerGameCatalog, syncMembersAndViews } from './member-access.js?v=group-category-grant';
-import { storedAsset, downloadAsset, uniqueGames, openGameAssetsFromRecords } from './op-game-form.js?v=20261027-review-actions-1';
+import { jackpotLabels, gameInformationJackpotValues, storedAsset, downloadAsset, uniqueGames, openGameAssetsFromRecords } from './op-game-form.js?v=20261027-review-actions-1';
 import { initializeApp } from 'https://www.gstatic.com/firebasejs/12.18.0/firebase-app.js';
 
 import{getFirestore,doc,onSnapshot,runTransaction,serverTimestamp}from'https://www.gstatic.com/firebasejs/12.18.0/firebase-firestore.js';
@@ -934,10 +934,84 @@ window.makeAuditClassifier = (profiles = new Map()) => {
   || accounts.get(normalize(row.username)) || row.groupName || '未分平台';
 };
 
+const directoryJackpotFallback=['OP Jackpot','包你發Grand','大彩金','中彩金','小彩金','龍意發','龍金寶','滿福寶','金祿發','滿意發','龍來發','金來發','OP Jackpot Alphabet'];
+async function directoryJackpotOptions(){
+ try{
+  const snap=await getDoc(doc(db,'omniplay','op-game-form-records'));
+  const data=snap.data()||{};
+  const values=gameInformationJackpotValues([...(data.jackpotCatalogManaged?[]:directoryJackpotFallback.slice(0,5)),...(data.gameInformationJackpotOptions||[]),...Object.values(data.records||{}).map(record=>record.jackpot)]);
+  return values.length||data.jackpotCatalogManaged?values:directoryJackpotFallback;
+ }catch{return directoryJackpotFallback}
+}
+function ruleCells(lines){
+ const editable=lines.length===1&&window.__omniplayCanEdit&&canAccessPlatformList()&&cloud;
+ const u=lines[0],title=esc([u.name,u.domain].filter(Boolean).join(' '));
+ const check=(key,env)=>{
+  const count=lines.filter(item=>item[key]===true).length;
+  const mixed=count>0&&count<lines.length;
+  return '<td class="rule-cell">'+(mixed?'分線不同':'<input type="checkbox" data-rule="'+key+'" aria-label="'+title+' '+env+' 需 Pagcor 驗證" '+(count?'checked ':'')+(editable?'':'disabled')+'>')+'</td>';
+ };
+ const names=lines.map(item=>jackpotLabels(item.directoryJackpots||[]).join('、'));
+ const value=new Set(names).size>1?'分線不同':names[0];
+ return check('uatPagcorRequired','UAT')+check('prodPagcorRequired','PROD')+'<td class="rule-cell">'+(editable?'<button type="button" class="pick-jackpots" aria-label="'+title+' 彩金" aria-haspopup="dialog">'+esc(value||'未設定')+'</button>':esc(value||'—'))+'</td>';
+}
+function bindDirectoryRules(tr,u,lines,summary){
+ const fields=tr.querySelectorAll('.rule-cell input,.pick-jackpots');
+ async function commit(key,value){
+  if(!cloud||!window.__omniplayCanEdit||!canAccessPlatformList()||!state.customers.includes(u))return false;
+  const old=u[key];u[key]=value;
+  fields.forEach(el=>el.disabled=true);
+  try{
+   await saveNow(true);
+  }catch(error){
+   if(old===undefined)delete u[key];else u[key]=old;
+   alert('設定儲存失敗，請重新確認。');return false;
+  }finally{fields.forEach(el=>el.disabled=false)}
+  if(summary){
+   summary.querySelectorAll('.rule-cell').forEach(el=>el.remove());
+   summary.lastElementChild.insertAdjacentHTML('beforebegin',ruleCells(lines));
+  }
+  return true;
+ }
+ for(const box of tr.querySelectorAll('[data-rule]'))box.onchange=async()=>{
+  if(!await commit(box.dataset.rule,box.checked))box.checked=!!u[box.dataset.rule];
+ };
+ const button=tr.querySelector('.pick-jackpots');
+ if(!button)return;
+ button.onclick=async()=>{
+  const panel=document.createElement('div');
+  panel.className='jackpot-picker';panel.setAttribute('popover','auto');panel.setAttribute('role','dialog');panel.setAttribute('aria-label','選擇彩金');
+  panel.innerHTML='<header><strong>彩金</strong>可多選</header><div class="jackpot-grid">載入中…</div><footer><button type="button" class="secondary">取消</button><button type="button" class="primary" disabled>套用</button></footer>';
+  button.parentElement.append(panel);
+  const grid=panel.querySelector('.jackpot-grid'),[cancel,apply]=panel.querySelectorAll('footer button');
+  const place=()=>{
+   const r=button.getBoundingClientRect(),height=panel.offsetHeight;
+   panel.style.left=Math.max(8,Math.min(innerWidth-panel.offsetWidth-8,r.right-panel.offsetWidth))+'px';
+   panel.style.top=Math.max(8,Math.min(innerHeight-height-8,r.bottom+height+12<innerHeight?r.bottom+5:r.top-height-5))+'px';
+  };
+  panel.ontoggle=e=>{if(e.newState==='closed')panel.remove()};
+  cancel.onclick=()=>panel.hidePopover();
+  panel.showPopover();place();
+  const selected=u.directoryJackpots||[],options=[...new Set([...await directoryJackpotOptions(),...selected])];
+  if(!panel.isConnected)return;
+  grid.replaceChildren();
+  for(const name of options){
+   const label=document.createElement('label'),box=document.createElement('input');
+   box.type='checkbox';box.value=name;box.checked=selected.includes(name);
+   label.append(box,document.createTextNode(name));grid.append(label);
+  }
+  apply.disabled=false;place();
+  apply.onclick=async()=>{
+   const next=Array.from(grid.querySelectorAll('input:checked'),box=>box.value);
+   panel.hidePopover();
+   if(await commit('directoryJackpots',next))button.textContent=jackpotLabels(next).join('、')||'未設定';
+  };
+ };
+}
 function labelPlatformCard(row){
  const en=customerLanguage==='en';
  const labels=en?['Platform','Domain','Game List','Type','Progress','Launch date','Communication groups','Notes']:['平台名稱','客戶域名','GAME LIST','客戶類型','對接進度','上線日期','通訊群組','備註'];
- const fields=row.cells.length===5?[0,1,6,7]:[0,1,2,3,4,5,6,7];
+ const fields=row.cells.length===8?[0,1,6,7]:[0,1,2,3,4,5,6,7];
  fields.forEach((field,index)=>{
   const cell=row.cells[index];
   if(field!==0)cell.dataset.fieldLabel=labels[field];
@@ -1033,7 +1107,7 @@ w.innerHTML=`<style>
 .platform-list-workspace .platform-directory tr.platform-ended td:first-child{border-left:3px solid #cf4451}
 .platform-list-workspace .platform-directory tr.platform-ended:hover td{background:#ffe6e7}
 .platform-ended .ended-label{display:inline-block;color:#971b2c;background:#ffdadd;border:1px solid #f4b8bf;padding:2px 9px;border-radius:14px;font-weight:700;white-space:nowrap}
-#workspace .platform-directory table{min-width:${view==='game'?930:1280}px}
+#workspace .platform-directory table{min-width:${view==='game'?1320:1280}px}
 #workspace .platform-directory td{overflow-wrap:anywhere}
 #workspace .ir-notice{background:#fff6df;color:#78490c;display:flex;align-items:center;gap:8px;font-size:13px;border-radius:8px;margin:0 0 8px;padding:6px 10px;flex:none}
 .ir-notice span{overflow-wrap:anywhere;max-height:4em;overflow:auto;white-space:pre-wrap}
@@ -1069,18 +1143,23 @@ w.innerHTML=`<style>
  .dir-strip>strong:before{content:attr(data-short);font-size:12px}
  .dir-options button{padding:5px 7px;gap:4px}
 }
-#workspace .game-directory .platform-group-member td{background:#fff;border-color:#e7e8ea;color:#292d32}
-#workspace .game-directory .platform-group-member td:first-child{border-left:0}
-#workspace .game-directory .platform-group-member:hover td{background:#fafafa}
-#workspace .game-directory thead th{background:#fff;color:#545961;box-shadow:0 1px 0 #ddd}
-#workspace.platform-list-workspace .game-directory tr.platform-group-heading>td:first-child{background:#f2f3f4;color:#272a30;text-align:left!important;border-color:#dedfe1;padding:8px 14px;font-size:14px}
-#workspace .game-directory .matched-count{font-weight:400;color:#656a70;font-size:12px}
-#workspace .game-directory .branch-toggle,#workspace .game-directory .branch-detail td:first-child strong{color:#30343a}
-#workspace .game-directory .branch-toggle small,#workspace .game-directory .contact-line>span{background:#f3f3f3;color:#53565b}
-#workspace .game-directory .platform-action-row button:not(.customer-delete){color:#404449;border-color:#dcdde0}
+#workspace.platform-list-workspace .platform-directory.game-directory tr.platform-group-heading>td:first-child{text-align:center!important}
+#workspace .game-directory .rule-cell{padding:6px;text-align:center;overflow-wrap:anywhere;font-size:12px}
+#workspace .game-directory .rule-cell input[type=checkbox]{width:16px;height:16px;margin:0;accent-color:#437feb;vertical-align:middle;cursor:pointer}
+#workspace .game-directory .rule-cell input:disabled{cursor:default}
+#workspace .game-directory .pick-jackpots{display:flex;align-items:center;justify-content:space-between;gap:5px;width:100%;padding:6px 8px;border-radius:7px;background:#fff;border:1px solid #dae3f0;color:#345374;text-align:left;line-height:1.5;font-size:12px;cursor:pointer;overflow-wrap:anywhere}
+.pick-jackpots:after{content:"▾";color:#627792}
+.jackpot-picker{position:fixed;inset:auto;margin:0;box-sizing:border-box;width:min(690px,calc(100vw - 16px));max-height:calc(100dvh - 16px);overflow:auto;padding:14px;background:white;border:1px solid #dbe4f0;border-radius:12px;box-shadow:0 8px 36px #193f702b;color:#203550;text-align:left}
+.jackpot-picker header,.jackpot-picker footer{display:flex;gap:9px;align-items:center;font-size:13px}
+.jackpot-picker footer{justify-content:flex-end}
+.jackpot-grid{display:grid;grid-template-columns:repeat(4,minmax(0,1fr));gap:8px;margin:12px 0}
+.jackpot-grid label{display:flex;gap:8px;align-items:center;margin:0;padding:9px;border:1px solid #dfe5ee;border-radius:8px;font-size:13px;cursor:pointer}
+.jackpot-grid input{flex:none}
+.jackpot-grid label:has(:checked){background:#edf5ff;border-color:#99beed;color:#235993}
+@media(max-width:640px){.jackpot-grid{grid-template-columns:repeat(2,minmax(0,1fr))}}
 </style><div class="customer-hero"><div><div class="eyebrow">PLATFORM DIRECTORY</div><h2>所有平台列表</h2><p>${view==="game"?"同一客戶的分線合併顯示，展開可查看及編輯各分線。":"保留自訂分類，其餘依平台名稱、客戶域名分組。"}</p></div><div class="ir-notice"><span id="irNoticeText">${esc(notice)}</span>${window.__omniplayCanEdit?'<button id="editIrNotice">編輯提醒</button>':''}</div><div class="customer-tools">${window.__omniplayCanEdit?'<button class="secondary" id="directorySortBtn">'+(customerLanguage==='en'?'Arrange Groups':'編輯順序')+'</button>':''}${canManageGroupCategories()?'<button type="button" class="secondary" id="groupManagerBtn">'+(customerLanguage==='en'?'Group Categories':'群組分類管理')+'</button>':''}<button class="primary" id="newPlatform">＋ 新增平台</button></div></div>
 
-<div class="directory-controls"><select id="directoryView" aria-label="檢視方式"><option value="platform">依平台</option><option value="game">依 GAME LIST</option></select><input type="search" id="platformDirectorySearch" aria-label="搜尋平台、域名、群組或備註" placeholder="搜尋平台、域名、群組或備註"><button type="button" class="secondary" aria-controls="dirType dirOther resetDirectory" aria-expanded="${filtersExpanded}" id="toggleDirectoryFilters">篩選</button><div id="dirType"></div><button id="resetDirectory" class="secondary">清除篩選</button><span id="directorySummary" role="status"></span></div><div id="dirOther"></div><section class="platform-directory${view==='game'?' game-directory':''}"><div class="platform-table-wrap"><table><thead><tr>${view==="game"?`<th style="width:17%">平台名稱</th><th style="width:16%">客戶域名</th><th style="width:29%">通訊群組</th><th style="width:25%">GAME LIST 備註</th><th style="width:13%;text-align:right">操作</th>`:`<th style="width:10%">平台名稱</th><th style="width:6%">客戶域名</th><th style="width:12%">所屬群組 / GAME LIST 權限</th><th style="width:6%">客戶類型</th><th style="width:10%">對接進度</th><th style="width:7%">上線日期</th><th style="width:22%">通訊群組</th><th style="width:14%">平台備註</th><th style="width:13%;text-align:right">操作</th>`}</tr></thead><tbody id="platformRows"></tbody></table></div><div id="platformEmpty" class="empty-mini hidden"><strong>尚未建立平台</strong></div></section>`;
+<div class="directory-controls"><select id="directoryView" aria-label="檢視方式"><option value="platform">依平台</option><option value="game">依 GAME LIST</option></select><input type="search" id="platformDirectorySearch" aria-label="搜尋平台、域名、群組或備註" placeholder="搜尋平台、域名、群組或備註"><button type="button" class="secondary" aria-controls="dirType dirOther resetDirectory" aria-expanded="${filtersExpanded}" id="toggleDirectoryFilters">篩選</button><div id="dirType"></div><button id="resetDirectory" class="secondary">清除篩選</button><span id="directorySummary" role="status"></span></div><div id="dirOther"></div><section class="platform-directory${view==='game'?' game-directory':''}"><div class="platform-table-wrap"><table><thead><tr>${view==="game"?`<th style="width:13%">平台名稱</th><th style="width:10%">客戶域名</th><th style="width:22%">通訊群組</th><th style="width:18%">GAME LIST 備註</th><th style="width:7%;padding-inline:4px">UAT<br>需 Pagcor 驗證</th><th style="width:7%;padding-inline:4px">PROD<br>需 Pagcor 驗證</th><th style="width:13%">彩金</th><th style="width:10%;text-align:right">操作</th>`:`<th style="width:10%">平台名稱</th><th style="width:6%">客戶域名</th><th style="width:12%">所屬群組 / GAME LIST 權限</th><th style="width:6%">客戶類型</th><th style="width:10%">對接進度</th><th style="width:7%">上線日期</th><th style="width:22%">通訊群組</th><th style="width:14%">平台備註</th><th style="width:13%;text-align:right">操作</th>`}</tr></thead><tbody id="platformRows"></tbody></table></div><div id="platformEmpty" class="empty-mini hidden"><strong>尚未建立平台</strong></div></section>`;
 const rows=$('#platformRows');
 const search=$('#platformDirectorySearch');
 search.value=previousSearch;
@@ -1097,7 +1176,7 @@ sections.forEach(({children,ungrouped,parentName,relation})=>{
  }
  if(isGrouped){
  const heading=document.createElement('tr');heading.className='platform-group-heading';
- heading.innerHTML=view==='game'?`<td colspan="5">${esc(parentName)}</td>`:`<td colspan="9">${esc(parentName)} <span class="platform-relation">${esc(children.length===1&&relation==='相同所屬群組'?'所屬群組':relation)}</span></td>`;
+ heading.innerHTML=view==='game'?`<td colspan="8">${esc(parentName)}</td>`:`<td colspan="9">${esc(parentName)} <span class="platform-relation">${esc(children.length===1&&relation==='相同所屬群組'?'所屬群組':relation)}</span></td>`;
  rows.append(heading);
  }
  const blocks=view==='game'?gameCustomerBlocks(children):[children];
@@ -1111,7 +1190,7 @@ sections.forEach(({children,ungrouped,parentName,relation})=>{
   summary.dataset.branchKey=key;
   summary.innerHTML=`<td><button type="button" class="branch-toggle"><span></span> ${esc(first.name)}<small>${lines.length} 分線</small></button></td>
    <td>${esc(info.domains)}</td>
-<td>${contactsFor(lines)}</td><td>${lines.some(noteFor)?'有備註':'—'}</td>
+<td>${contactsFor(lines)}</td><td>${lines.some(noteFor)?'有備註':'—'}</td>${ruleCells(lines)}
    <td><div class="platform-action-row"><button type="button" class="platform-edit"></button></div></td>`;
   const toggle=summary.querySelector('.branch-toggle'),action=summary.querySelector('.platform-edit');
   const update=()=>{
@@ -1134,7 +1213,7 @@ sections.forEach(({children,ungrouped,parentName,relation})=>{
  tr.dataset.platformId=u.id;
  tr.dataset.groupName=group?.name||'未設定';
  tr.className=[isGrouped?'platform-group-member':'platform-standalone',summary?'branch-detail':'',childIndex++===children.length-1?'platform-block-end':''].filter(Boolean).join(' ');
- tr.innerHTML=`<td><strong>${esc(u.name||'未命名')}</strong></td><td>${esc(u.domain||u.username||'—')}</td>${view==="game"?"":`<td>${group?'<span class="platform-group-pill">'+esc(group.name)+'</span>':'<span class="platform-muted">未設定</span>'}</td><td>${esc(u.customerType||'—')}</td><td>${esc(u.progress||'—')}</td><td>${esc(formatLaunchDate(u.launchDate))}</td>`}<td>${contactsFor([u])}</td><td><div class="platform-notes" title="${esc(noteFor(u)||'')}">${esc(noteFor(u)||'—')}</div></td><td><div class="platform-action-row">${ungrouped?'<button type="button" class="platform-create-category">建立分類</button>':''}<button type="button" class="platform-edit">編輯</button><button type="button" class="customer-delete">刪除</button></div></td>`;
+ tr.innerHTML=`<td><strong>${esc(u.name||'未命名')}</strong></td><td>${esc(u.domain||u.username||'—')}</td>${view==="game"?"":`<td>${group?'<span class="platform-group-pill">'+esc(group.name)+'</span>':'<span class="platform-muted">未設定</span>'}</td><td>${esc(u.customerType||'—')}</td><td>${esc(u.progress||'—')}</td><td>${esc(formatLaunchDate(u.launchDate))}</td>`}<td>${contactsFor([u])}</td><td><div class="platform-notes" title="${esc(noteFor(u)||'')}">${esc(noteFor(u)||'—')}</div></td>${view==='game'?ruleCells([u]):''}<td><div class="platform-action-row">${ungrouped?'<button type="button" class="platform-create-category">建立分類</button>':''}<button type="button" class="platform-edit">編輯</button><button type="button" class="customer-delete">刪除</button></div></td>`;
  if(view==='platform'&&u.progress==='已終止'){
   tr.classList.add('platform-ended');
   tr.cells[4].innerHTML='<span class="ended-label">已終止</span>';
@@ -1142,6 +1221,7 @@ sections.forEach(({children,ungrouped,parentName,relation})=>{
  if(ungrouped)tr.querySelector('.platform-create-category').onclick=()=>openPlatformDirectoryEditor([u],u.name||'新分類');
  tr.querySelector('.platform-edit').onclick=()=>openCustomerDialog(u.groupId,u);
  tr.querySelector('.customer-delete').onclick=()=>{if(!confirm(`確定刪除平台「${u.name}」？`))return;state.customers=state.customers.filter(customer=>customer.id!==u.id);save();renderCustomers()};
+ if(view==='game')bindDirectoryRules(tr,u,lines,summary);
  labelPlatformCard(tr);rows.append(tr);
  });
  }
@@ -1193,7 +1273,7 @@ function filterPlatformRows(){
  const filtering=!!query||selected.length>0;
  const queried=new Set();
  for(const row of rows.querySelectorAll('tr[data-platform-id]')){
-  if(!query||normalizeSearch(row.dataset.groupName).includes(query)||[0,1,row.cells.length-3,row.cells.length-2].some(i=>normalizeSearch(row.cells[i].textContent).includes(query)))queried.add(row.dataset.platformId);
+  if(!query||normalizeSearch(row.dataset.groupName).includes(query)||(view==="game"?[0,1,2,3]:[0,1,6,7]).some(i=>normalizeSearch(row.cells[i].textContent).includes(query)))queried.add(row.dataset.platformId);
  }
  for(const control of controls){
   const subset=customers.filter(u=>queried.has(String(u.id))&&selected.every(([key,value])=>key===control.name||(u[key]||'')===value));
