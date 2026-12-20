@@ -5,10 +5,20 @@ export function orderSections(sections){
  return sections.sort((a,b)=>Number(!!a.ungrouped)-Number(!!b.ungrouped)||compareRank(rank(a),rank(b)));
 }
 
-export function openDirectorySort(sections,{en,save}){
+export function orderGameSections(sections){
+ const rank=new Map();
+ for(const group of sections){
+  const position=row=>row.gameOrderGroup===(row.groupId||'')?row:null;
+  rank.set(group,group.children.reduce((n,row)=>Math.min(n,position(row)?.gameSectionOrder??Infinity),Infinity));
+  group.children.sort((a,b)=>compareRank(position(a)?.gameRowOrder,position(b)?.gameRowOrder));
+ }
+ return sections.sort((a,b)=>compareRank(rank.get(a),rank.get(b))||a.parentName.localeCompare(b.parentName,'zh-Hant',{numeric:true}));
+}
+
+export function openDirectorySort(sections,{en,save,game=false}){
  const t=(zh,english)=>en?english:zh;
  const groups=sections.map(section=>({...section,children:[...section.children]}));
- if(!groups.some(g=>g.ungrouped))groups.push({ungrouped:true,children:[]});
+ if(!game&&!groups.some(g=>g.ungrouped))groups.push({ungrouped:true,children:[]});
  const dialog=document.createElement('dialog');
  dialog.className='directory-sort';
  dialog.innerHTML='<header><h2></h2><p></p></header><div class="sort-create"><input maxlength="100"><button type="button" class="secondary"></button></div><div class="sort-list"></div><footer><span role="status"></span><button class="secondary"></button><button class="primary"></button></footer>';
@@ -18,6 +28,12 @@ export function openDirectorySort(sections,{en,save}){
  input.placeholder=t('新平台群組名稱','New platform group name');input.setAttribute('aria-label',input.placeholder);
  const add=find('.sort-create button'),cancel=find('footer .secondary'),submit=find('footer .primary');
  add.textContent=t('＋ 建立群組','＋ Create Group');cancel.textContent=t('取消','Cancel');submit.textContent=t('儲存','Save');
+ if(game){
+  find('.sort-create').remove();
+  find('h2').textContent=t('編輯 GAME LIST 順序','Arrange Game Lists');
+  find('p').textContent=t('拖曳或按箭頭調整群組順序。展開群組可排列組內平台，不會變更權限。','Drag or use arrows to reorder groups. Expand to sort platforms within a group. Permissions stay unchanged.');
+ }
+ const expanded=new Set();
  let dragging=null,busy=false,dirty=false;
  const positions=new WeakMap();
  function row(group,platform){
@@ -27,7 +43,32 @@ export function openDirectorySort(sections,{en,save}){
   title.textContent=platform?platform.name:(group.parentName||t('未分組平台','Ungrouped Platforms'));
   detail.textContent=platform?(platform.domain||platform.username||'—'):String(group.children.length);
   el.append(handle,title,detail);
-  if(!platform&&!group.ungrouped){
+  if(game){
+   const items=platform?group.children:groups,item=platform||group;
+   const controls=document.createElement('div');
+   controls.style.cssText='display:flex;gap:4px;margin-left:auto;flex-shrink:0';
+   const control=(label,action)=>{
+    const b=document.createElement('button');b.type='button';b.className='secondary';b.textContent=label;
+    b.style.padding='4px 9px';b.onclick=action;controls.append(b);return b;
+   };
+   if(!platform){
+    const toggle=control(expanded.has(group)?t('收合','Collapse'):t('展開','Expand'),()=>{
+     if(expanded.has(group))expanded.delete(group);else expanded.add(group);
+     draw(item);
+    });
+    toggle.setAttribute('aria-expanded',String(expanded.has(group)));
+   }
+   for(const step of [-1,1]){
+    const i=items.indexOf(item),j=i+step;
+    const b=control(step<0?'↑':'↓',()=>{
+     if(busy||j<0||j>=items.length)return;
+     items.splice(i,1);items.splice(j,0,item);dirty=true;status.textContent='';draw(item);
+    });
+    b.disabled=j<0||j>=items.length;
+    b.setAttribute('aria-label',(step<0?t('上移','Move up'):t('下移','Move down'))+' '+title.textContent+' '+detail.textContent);
+   }
+   el.append(controls);
+  }else if(!platform&&!group.ungrouped){
    const button=document.createElement('button');
    button.type='button';button.className='customer-delete';button.style.marginInlineStart='auto';
    button.textContent=t('解除群組','Ungroup');
@@ -41,9 +82,15 @@ export function openDirectorySort(sections,{en,save}){
   }
   positions.set(el,{group,platform});list.append(el);
  }
- function draw(){
+ function draw(focusItem){
+  const top=list.scrollTop;
   list.replaceChildren();
-  for(const group of groups){row(group,null);for(const platform of group.children)row(group,platform);}
+  for(const group of groups){row(group,null);if(!game||expanded.has(group))for(const platform of group.children)row(group,platform);}
+  list.scrollTop=top;
+  if(focusItem)for(const el of list.children){
+   const pos=positions.get(el);
+   if((pos.platform||pos.group)===focusItem){el.tabIndex=-1;el.focus({preventScroll:true});el.scrollIntoView({block:'nearest'});break;}
+  }
   submit.disabled=busy||!dirty||groups.some(g=>g.created&&!g.children.length);
  }
  function create(){
@@ -61,7 +108,7 @@ export function openDirectorySort(sections,{en,save}){
   const el=target(e);if(!el?.draggable||busy){e.preventDefault();return;}
   dragging=positions.get(el);e.dataTransfer.effectAllowed='move';e.dataTransfer.setData('text/plain','platform-directory');
  };
- const accepts=dest=>dragging&&dest&&(dragging.platform?dragging.platform!==dest.platform:!dest.platform&&dragging.group!==dest.group);
+ const accepts=dest=>dragging&&dest&&(dragging.platform?dragging.platform!==dest.platform&&(!game||dest.group===dragging.group):!dest.platform&&dragging.group!==dest.group);
  list.ondragover=e=>{
   const el=target(e);clear();if(!accepts(positions.get(el)))return;
   e.preventDefault();e.dataTransfer.dropEffect='move';el.classList.add('sort-target');
@@ -71,15 +118,17 @@ export function openDirectorySort(sections,{en,save}){
   e.preventDefault();const dest=positions.get(target(e));clear();if(!accepts(dest))return;
   const {group,platform}=dragging;dragging=null;
   if(platform){
+   const originalIndex=dest.platform?dest.group.children.indexOf(dest.platform):null;
    group.children.splice(group.children.indexOf(platform),1);
-   const index=dest.platform?dest.group.children.indexOf(dest.platform):dest.group.children.length;
+   const index=dest.platform?(game?originalIndex:dest.group.children.indexOf(dest.platform)):dest.group.children.length;
    dest.group.children.splice(index,0,platform);
    if(group!==dest.group){
     dest.group.membersChanged=true;group.membersChanged=true;
     if(!group.children.length&&!group.ungrouped)groups.splice(groups.indexOf(group),1);
    }
   }else{
-   groups.splice(groups.indexOf(group),1);groups.splice(groups.indexOf(dest.group),0,group);
+   const index=groups.indexOf(dest.group);
+   groups.splice(groups.indexOf(group),1);groups.splice(game?index:groups.indexOf(dest.group),0,group);
   }
   dirty=true;status.textContent='';draw();
  };
@@ -91,6 +140,10 @@ export function openDirectorySort(sections,{en,save}){
    groups.forEach((group,sectionOrder)=>{
     const id=group.membersChanged&&!group.ungrouped?(group.customId||crypto.randomUUID()):null;
     group.children.forEach((platform,rowOrder)=>{
+     if(game){
+      changes.set(platform.id,{gameOrderGroup:platform.groupId||'',gameSectionOrder:sectionOrder,gameRowOrder:rowOrder});
+      return;
+     }
      const change={directorySectionOrder:sectionOrder,directoryRowOrder:rowOrder};
      if(group.membersChanged&&!group.ungrouped)Object.assign(change,{directoryGroupId:id,directoryGroupName:group.parentName,directoryAutoGroupDisabled:false});
      if(group.ungrouped&&sections.some(s=>!s.ungrouped&&s.children.includes(platform)))Object.assign(change,{directoryGroupId:null,directoryGroupName:'',directoryAutoGroupDisabled:true});
