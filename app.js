@@ -719,7 +719,7 @@ const initialCategory=state.categories.find(category=>category.id===state.active
 if(initialCategory){state.activeCategoryId=initialCategory.id;const visiblePages=(initialCategory.pages||[]).filter(page=>!isLegacyGameAssetPage(initialCategory,page));if(!visiblePages.some(page=>page.id===state.activePageId))state.activePageId=visiblePages[0]?.id||null}
 if(isCustomerPortal()){const entries=customerNavigationPages();if(!entries.some(entry=>entry.page?.id===state.activePageId)){const first=entries.find(entry=>entry.page);if(first){state.activeCategoryId=first.category.id;state.activePageId=first.page.id}}}
 cloud=true;
-if(loadedSignature===workspaceDataSignature()&&window.__omniplayCanEdit&&sessionStorage.getItem('omniplay-customer-view-v3')!=='20261026-1'){syncMembersAndViews(db).then(()=>sessionStorage.setItem('omniplay-customer-view-v3','20261026-1')).catch(error=>{$('#cloudStatus').textContent='⚠️ '+firebaseError(error)});}
+// Existing workspaces synchronize on changes or explicit admin sync, not every new tab.
 if(loadedSignature!==null&&loadedSignature!==workspaceDataSignature())save();
 if(!$('#cloudStatus').textContent.startsWith('⚠️'))$('#cloudStatus').textContent='☁️ Firestore 雲端資料'}catch(e){console.error(e);
 $('#cloudStatus').textContent='⚠️ '+firebaseError(e);$('#emptyState').classList.remove('hidden');$('#emptyState').innerHTML='<div><h2>工作區載入失敗</h2><p>'+esc(e.message||'雲端連線異常')+'</p><button class="primary" data-retry-workspace>重新載入</button></div>';$('#emptyState [data-retry-workspace]').onclick=()=>location.reload();return}renderNav();
@@ -955,9 +955,52 @@ function ruleCells(lines){
  const value=new Set(names).size>1?'分線不同':names[0];
  return check('uatPagcorRequired','UAT')+check('prodPagcorRequired','PROD')+'<td class="rule-cell">'+(editable?'<button type="button" class="pick-jackpots" aria-label="'+title+' 彩金" aria-haspopup="dialog">'+esc(value||'未設定')+'</button>':esc(value||'—'))+'</td>';
 }
-async function persistDirectoryRule(u,key,value){
+const ruleNames={uatPagcorRequired:'UAT 需 Pagcor 驗證',prodPagcorRequired:'PROD 需 Pagcor 驗證',directoryJackpots:'彩金'};
+function pendingRuleKey(){
+ const uid=window.__omniplaySession?.authUid;
+ return uid?'omniplay:unsaved-rules:'+uid:null;
+}
+function pendingRules(){
+ try{const id=pendingRuleKey(),list=id&&JSON.parse(sessionStorage.getItem(id)||'[]');return Array.isArray(list)?list:[]}catch{return []}
+}
+function rememberRule(u,key,value){
+ const id=pendingRuleKey();
+ if(!id)return false;
+ const next=pendingRules().filter(r=>r.id!==u.id||r.key!==key);
+ if(value!==undefined)next.push({id:u.id,key,value,expected:u[key]});
+ try{sessionStorage.setItem(id,JSON.stringify(next))}catch{return false}
+ showPendingRules();return true;
+}
+function showPendingRules(){
+ const list=$('#pendingDirectoryRules');
+ if(!list)return;
+ list.replaceChildren();
+ for(const draft of pendingRules()){
+  const u=state.customers.find(c=>c.id===draft.id);
+  if(!u||!Object.hasOwn(ruleNames,draft.key))continue;
+  if(draft.key==='directoryJackpots'?!Array.isArray(draft.value)||draft.value.some(v=>typeof v!=='string'):typeof draft.value!=='boolean')continue;
+  const row=document.createElement('div'),retry=document.createElement('button'),discard=document.createElement('button');
+  const value=Array.isArray(draft.value)?jackpotLabels(draft.value).join('、')||'清空':draft.value?'勾選':'取消勾選';
+  row.className='ir-notice';row.setAttribute('role','status');
+  row.textContent='雲端配額不足，僅暫存於此分頁。'+u.name+' '+(u.domain||'')+' · '+ruleNames[draft.key]+' → '+value;
+  retry.textContent='重試儲存';discard.textContent='捨棄暫存';
+  discard.onclick=()=>rememberRule(u,draft.key);
+  retry.onclick=async()=>{
+   retry.disabled=discard.disabled=true;
+   try{
+    await persistDirectoryRule(u,draft.key,draft.value,draft);
+    rememberRule(u,draft.key);
+    if(list.isConnected)renderCustomers({editedId:u.id});
+   }catch(e){alert(isRuleQuota(e)?'雲端配額仍不足，請稍後再試。':firebaseError(e))}
+   finally{retry.disabled=discard.disabled=false}
+  };
+  row.append(retry,discard);list.append(row);
+ }
+}
+function isRuleQuota(error){return /resource-exhausted|quota exceeded/i.test([error?.code,error?.message].join(' '))}
+async function persistDirectoryRule(u,key,value,draft=null){
  if(!['uatPagcorRequired','prodPagcorRequired','directoryJackpots'].includes(key)||!u.id)throw Error('無法辨識平台或設定欄位');
- const expected=u[key];
+ const expected=draft?draft.expected:u[key];
  const write=saveQueue.catch(()=>{}).then(async()=>{
   if(!cloud||!window.__omniplayCanEdit||!canAccessPlatformList())throw Error('請確認登入狀態及平台編輯權限');
   await runTransaction(db,async tx=>{
@@ -987,9 +1030,13 @@ function bindDirectoryRules(tr,u,lines,summary){
   fields.forEach(el=>el.disabled=true);
   try{
    await persistDirectoryRule(u,key,value);
+   if(pendingRules().some(r=>r.id===u.id&&r.key===key))rememberRule(u,key);
   }catch(error){
    console.error('Platform rule save',error);
-   alert((u.name||u.domain)+' 設定未儲存。'+firebaseError(error));return false;
+   if(isRuleQuota(error)){
+    if(!rememberRule(u,key,value))alert('雲端配額不足，設定未儲存，請稍後再試。');
+   }else alert((u.name||u.domain)+' 設定未儲存。'+firebaseError(error));
+   return false;
   }finally{fields.forEach(el=>el.disabled=false)}
   if(summary){
    summary.querySelectorAll('.rule-cell').forEach(el=>el.remove());
@@ -1183,7 +1230,8 @@ w.innerHTML=`<style>
 @media(max-width:640px){.jackpot-grid{grid-template-columns:repeat(2,minmax(0,1fr))}}
 </style><div class="customer-hero"><div><div class="eyebrow">PLATFORM DIRECTORY</div><h2>所有平台列表</h2><p>${view==="game"?"同一客戶的分線合併顯示，展開可查看及編輯各分線。":"保留自訂分類，其餘依平台名稱、客戶域名分組。"}</p></div><div class="ir-notice"><span id="irNoticeText">${esc(notice)}</span>${window.__omniplayCanEdit?'<button id="editIrNotice">編輯提醒</button>':''}</div><div class="customer-tools">${window.__omniplayCanEdit?'<button class="secondary" id="directorySortBtn">'+(customerLanguage==='en'?'Arrange Groups':'編輯順序')+'</button>':''}${canManageGroupCategories()?'<button type="button" class="secondary" id="groupManagerBtn">'+(customerLanguage==='en'?'Group Categories':'群組分類管理')+'</button>':''}<button class="primary" id="newPlatform">＋ 新增平台</button></div></div>
 
-<div class="directory-controls"><select id="directoryView" aria-label="檢視方式"><option value="platform">依平台</option><option value="game">依 GAME LIST</option></select><input type="search" id="platformDirectorySearch" aria-label="搜尋平台、域名、群組或備註" placeholder="搜尋平台、域名、群組或備註"><button type="button" class="secondary" aria-controls="dirType dirOther resetDirectory" aria-expanded="${filtersExpanded}" id="toggleDirectoryFilters">篩選</button><div id="dirType"></div><button id="resetDirectory" class="secondary">清除篩選</button><span id="directorySummary" role="status"></span></div><div id="dirOther"></div><section class="platform-directory${view==='game'?' game-directory':''}"><div class="platform-table-wrap"><table><thead><tr>${view==="game"?`<th style="width:13%">平台名稱</th><th style="width:10%">客戶域名</th><th style="width:22%">通訊群組</th><th style="width:18%">GAME LIST 備註</th><th title="勾選代表需要驗證，變更後自動儲存。多分線請展開設定。" style="width:7%;padding-inline:4px">UAT<br>需 Pagcor 驗證</th><th title="勾選代表需要驗證，變更後自動儲存。多分線請展開設定。" style="width:7%;padding-inline:4px">PROD<br>需 Pagcor 驗證</th><th style="width:13%">彩金</th><th style="width:10%;text-align:right">操作</th>`:`<th style="width:10%">平台名稱</th><th style="width:6%">客戶域名</th><th style="width:12%">所屬群組 / GAME LIST 權限</th><th style="width:6%">客戶類型</th><th style="width:10%">對接進度</th><th style="width:7%">上線日期</th><th style="width:22%">通訊群組</th><th style="width:14%">平台備註</th><th style="width:13%;text-align:right">操作</th>`}</tr></thead><tbody id="platformRows"></tbody></table></div><div id="platformEmpty" class="empty-mini hidden"><strong>尚未建立平台</strong></div></section>`;
+<div id="pendingDirectoryRules" style="max-height:22vh;overflow:auto;flex:none"></div><div class="directory-controls"><select id="directoryView" aria-label="檢視方式"><option value="platform">依平台</option><option value="game">依 GAME LIST</option></select><input type="search" id="platformDirectorySearch" aria-label="搜尋平台、域名、群組或備註" placeholder="搜尋平台、域名、群組或備註"><button type="button" class="secondary" aria-controls="dirType dirOther resetDirectory" aria-expanded="${filtersExpanded}" id="toggleDirectoryFilters">篩選</button><div id="dirType"></div><button id="resetDirectory" class="secondary">清除篩選</button><span id="directorySummary" role="status"></span></div><div id="dirOther"></div><section class="platform-directory${view==='game'?' game-directory':''}"><div class="platform-table-wrap"><table><thead><tr>${view==="game"?`<th style="width:13%">平台名稱</th><th style="width:10%">客戶域名</th><th style="width:22%">通訊群組</th><th style="width:18%">GAME LIST 備註</th><th title="勾選代表需要驗證，變更後自動儲存。多分線請展開設定。" style="width:7%;padding-inline:4px">UAT<br>需 Pagcor 驗證</th><th title="勾選代表需要驗證，變更後自動儲存。多分線請展開設定。" style="width:7%;padding-inline:4px">PROD<br>需 Pagcor 驗證</th><th style="width:13%">彩金</th><th style="width:10%;text-align:right">操作</th>`:`<th style="width:10%">平台名稱</th><th style="width:6%">客戶域名</th><th style="width:12%">所屬群組 / GAME LIST 權限</th><th style="width:6%">客戶類型</th><th style="width:10%">對接進度</th><th style="width:7%">上線日期</th><th style="width:22%">通訊群組</th><th style="width:14%">平台備註</th><th style="width:13%;text-align:right">操作</th>`}</tr></thead><tbody id="platformRows"></tbody></table></div><div id="platformEmpty" class="empty-mini hidden"><strong>尚未建立平台</strong></div></section>`;
+showPendingRules();
 const rows=$('#platformRows');
 const search=$('#platformDirectorySearch');
 search.value=previousSearch;
