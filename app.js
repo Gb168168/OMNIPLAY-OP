@@ -501,6 +501,29 @@ async function openNotificationGame(gameId){
 }
 function isAdminWorkspaceView(){if(window.__omniplaySession)return !!window.__omniplayCanEdit;const params=new URLSearchParams(location.search);if(params.get('view')==='customer'||params.has('customer'))return false;try{if(localStorage.getItem('omniplay-customer-session')||sessionStorage.getItem('omniplay-customer-session'))return false}catch{}return true}
 function isSupportGroup(group){return String(group?.name||'').trim().toLowerCase()==='omniplay support'}
+function platformGameGroups(){
+ return state.customerGroups.filter(group=>!isSupportGroup(group));
+}
+function validPlatformGroup(id){
+ return id===''||platformGameGroups().some(group=>String(group.id)===id);
+}
+function fillPlatformGroups(select,id){
+ const selected=String(id||'');
+ const options=[new Option('未設定',''),...platformGameGroups().map(g=>new Option(g.name,g.id))];
+ if(!validPlatformGroup(selected)){
+  const placeholder=new Option('請重新選擇客戶群組','');
+  placeholder.disabled=true;
+  options.unshift(placeholder);
+ }
+ select.replaceChildren(...options);
+ if(options[0].disabled)select.selectedIndex=0;
+ else select.value=selected;
+}
+function rejectStaffGroupName(name){
+ if(!isSupportGroup({name}))return false;
+ alert('員工群組不能用作客戶的 Game List 權限群組。');
+ return true;
+}
 function isInternalGroup(group){return['OMNIPLAY Support'].includes(String(group?.name||'').trim())}
 function canAccessPlatformList(){
  const session=window.__omniplaySession;
@@ -801,7 +824,7 @@ for(const kind of ['folder','file']){w.querySelectorAll('[data-rename-'+kind+']'
 function allPages(){return state.categories.flatMap(c=>(c.pages||[]).map(p=>({id:p.id,name:p.name,cat:c.name,type:p.type})))}
 function formatLaunchDate(value=''){const match=String(value).match(/^(\d{4})-(\d{2})-(\d{2})$/);return match?`${match[1].slice(2)}/${match[2]}/${match[3]}`:(value||'—')}
 function platformOptionMarkup(items,current){const empty=current?'':'<option value="" selected>未設定</option>';return empty+items.map(item=>{const value=typeof item==='string'?item:item.id,label=typeof item==='string'?item:item.name;return `<option value="${esc(value)}" ${value===current?'selected':''}>${esc(label)}</option>`}).join('')+'<option value="__add__">＋ 新增選項…</option>'}
-function handlePlatformOption(select,u,field){if(select.value!=='__add__'){u[field]=select.value;save();return}const labels={customerType:'客戶群組',commApp:'通訊 APP',progress:'對接進度',groupId:'所屬群組'},value=prompt(`新增${labels[field]}選項：`)?.trim();if(!value){renderCustomers();return}if(field==='groupId'&&!window.__omniplaySession?.superAdmin){alert('只有最高管理者可以新增群組');renderCustomers();return}if(field==='groupId'){let group=state.customerGroups.find(g=>g.name===value);if(!group){group=newCustomerGroup(value);state.customerGroups.push(group)}u.groupId=group.id}else{const items=field==='customerType'?state.customerTypeOptions:field==='commApp'?state.customerCommAppOptions:state.customerProgressOptions;if(!items.includes(value))items.push(value);u[field]=value}save();renderCustomers()}
+function handlePlatformOption(select,u,field){if(select.value!=='__add__'){if(field==='groupId'&&!validPlatformGroup(select.value)){renderCustomers();return}u[field]=select.value;save();return}const labels={customerType:'客戶群組',commApp:'通訊 APP',progress:'對接進度',groupId:'所屬群組'},value=prompt(`新增${labels[field]}選項：`)?.trim();if(!value){renderCustomers();return}if(field==='groupId'&&!window.__omniplaySession?.superAdmin){alert('只有最高管理者可以新增群組');renderCustomers();return}if(field==='groupId'){if(rejectStaffGroupName(value)){renderCustomers();return}let group=state.customerGroups.find(g=>g.name===value);if(!group){group=newCustomerGroup(value);state.customerGroups.push(group)}u.groupId=group.id}else{const items=field==='customerType'?state.customerTypeOptions:field==='commApp'?state.customerCommAppOptions:state.customerProgressOptions;if(!items.includes(value))items.push(value);u[field]=value}save();renderCustomers()}
 function platformDirectoryGroups(customers, accessGroups=state.customerGroups, view="legacy"){
  const available=new Set(customers);
  const sections=[];
@@ -1061,8 +1084,8 @@ $('#customerSubmitBtn').textContent=customer?'儲存變更':'建立平台';
 fillCustomerOptionSelect('#customerType',state.customerTypeOptions,true);
 fillCustomerOptionSelect('#customerProgress',state.customerProgressOptions,true);
 const sel=$('#customerGroup');
-sel.innerHTML='<option value="">未設定</option>'+state.customerGroups.map(g=>`<option value="${g.id}" ${g.id===groupId?'selected':''}>${esc(g.name)}</option>`).join('');
-if(customer){$('#customerName').value=customer.name||'';$('#customerDomain').value=customer.domain||customer.username||'';$('#customerType').value=customer.customerType||'';$('#customerProgress').value=customer.progress||'';$('#customerLaunchDate').value=/^\d{4}-\d{2}-\d{2}$/.test(customer.launchDate||'')?customer.launchDate:'';$('#customerNotes').value=customer.notes||'';sel.value=customer.groupId||''}
+fillPlatformGroups(sel,customer?.groupId??groupId);
+if(customer){$('#customerName').value=customer.name||'';$('#customerDomain').value=customer.domain||customer.username||'';$('#customerType').value=customer.customerType||'';$('#customerProgress').value=customer.progress||'';$('#customerLaunchDate').value=/^\d{4}-\d{2}-\d{2}$/.test(customer.launchDate||'')?customer.launchDate:'';$('#customerNotes').value=customer.notes||''}
 const launchDate=$('#customerLaunchDate');
 launchDate.onclick=()=>launchDate.showPicker?.();
 $('#customerDialog').showModal();
@@ -1297,10 +1320,11 @@ renderCustomers()};
 $('#addManagedGroup').onclick=()=>{if(!canManageGroupCategories())return;const name=prompt('新增群組分類名稱：')?.trim();if(!name)return;if(state.customerGroups.some(g=>g.name===name)){alert('已有相同名稱的群組');return}if(!window.__omniplaySession.superAdmin)return changeGroupCategory('create',null,name);state.customerGroups.push(newCustomerGroup(name));save();openGroupManager()};
 document.querySelectorAll('.add-option').forEach(b=>b.onclick=()=>{const target=b.dataset.target,isType=target==='customerType',isCommApp=target==='customerCommApp',isGroup=target==='customerGroup',label=isType?'客戶類型':isCommApp?'通訊 APP':isGroup?'Game List 權限群組':'對接進度',value=prompt(`新增${label}選項：`)?.trim();
 if(!value)return;
-if(isGroup){let group=state.customerGroups.find(g=>g.name===value);if(!group){group=newCustomerGroup(value);state.customerGroups.push(group)}const sel=$('#customerGroup');sel.innerHTML=state.customerGroups.map(g=>`<option value="${g.id}">${esc(g.name)}</option>`).join('');sel.value=group.id}else{const items=isType?state.customerTypeOptions:isCommApp?state.customerCommAppOptions:state.customerProgressOptions;if(!items.includes(value))items.push(value);fillCustomerOptionSelect(`#${target}`,items);$(`#${target}`).value=value}
+if(isGroup){if(rejectStaffGroupName(value))return;let group=state.customerGroups.find(g=>g.name===value);if(!group){group=newCustomerGroup(value);state.customerGroups.push(group)}fillPlatformGroups($('#customerGroup'),group.id)}else{const items=isType?state.customerTypeOptions:isCommApp?state.customerCommAppOptions:state.customerProgressOptions;if(!items.includes(value))items.push(value);fillCustomerOptionSelect(`#${target}`,items);$(`#${target}`).value=value}
 save()});
 $('#customerForm').onsubmit=e=>{e.preventDefault();
 const name=$('#customerName').value.trim(),sel=$('#customerGroup'),groupId=sel.value;
+if(sel.selectedIndex<0||sel.selectedOptions[0]?.disabled||!validPlatformGroup(groupId)){alert('請重新選擇客戶群組或「未設定」。');sel.focus();return}
 if(!name)return;
 const existing=editingCustomerId?state.customers.find(customer=>customer.id===editingCustomerId):null,inputDate=$('#customerLaunchDate').value.trim(),data={name,domain:$('#customerDomain').value.trim(),customerType:$('#customerType').value,groupId,progress:$('#customerProgress').value,launchDate:inputDate||((existing?.launchDate&&!/^\d{4}-\d{2}-\d{2}$/.test(existing.launchDate))?existing.launchDate:''),notes:$('#customerNotes').value.trim()};
 if(editingCustomerId&&!existing)return;
