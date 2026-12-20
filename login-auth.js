@@ -14,8 +14,13 @@ function auditRef(){const app=getApps().length?getApps()[0]:initializeApp(cfg);r
 function canViewAudit(session=window.__omniplaySession){return!!session&&(session.canEdit||(session.internal&&String(session.username||'').trim().toLowerCase()==='k'))}
 async function recordAudit(account,action,item=''){try{await addDoc(auditRef(),{authUid:account.authUid||'',username:account.username||'',name:account.name||account.username||'',groupName:account.groupName||'',action,item:String(item||''),createdAt:serverTimestamp(),createdAtIso:new Date().toISOString()})}catch(error){console.warn('audit log',error)}}
 function auditAction(action){return ({login:'登入',logout:'登出',download:'下載'})[action]||'其他'}
-function auditTime(value){const date=value?.toDate?.()||new Date(value||0);return Number.isNaN(date.getTime())?'—':date.toLocaleString('zh-TW',{hour12:false})}
-async function showAuditLog(){const {openAudit}=await import('./audit-log-filter.js?v=idle-countdown-1');return openAudit()}
+function auditStamp(d){
+ if(!d||Number.isNaN(d.getTime()))return '—';
+ const pad=n=>String(n).padStart(2,'0');
+ return pad(d.getFullYear()%100)+'/'+pad(d.getMonth()+1)+'/'+pad(d.getDate())+' '+pad(d.getHours())+':'+pad(d.getMinutes())+':'+pad(d.getSeconds());
+}
+function auditTime(value){return auditStamp(value?.toDate?.()||(value?new Date(value):null))}
+async function showAuditLog(){const {openAudit}=await import('./audit-log-filter.js?v=compact-audit-1');return openAudit()}
 
 const PRESENCE_KEY='omniplay-active-connection-v1';
 const IDLE_TIMEOUT_MS=30*60_000;
@@ -131,7 +136,10 @@ function presenceClient() {
     : /Firefox\/|FxiOS\//.test(ua) ? 'Firefox'
     : /Chrome\/|CriOS\//.test(ua) ? 'Chrome'
     : /Safari\//.test(ua) ? 'Safari' : '';
-  const platform = /iPhone|iPad|iPod/.test(ua) || (navigator.platform === 'MacIntel' && navigator.maxTouchPoints > 1) ? 'iOS / iPadOS'
+  const platform = /iPhone/.test(ua) ? 'iPhone'
+    : /iPod/.test(ua) ? 'iPod'
+    : /iPad/.test(ua) ? 'iPad'
+    : navigator.platform === 'MacIntel' && navigator.maxTouchPoints > 1 ? 'Apple 觸控裝置'
     : /Android/.test(ua) ? 'Android'
     : /Windows/.test(ua) ? 'Windows'
     : /Macintosh/.test(ua) ? 'macOS'
