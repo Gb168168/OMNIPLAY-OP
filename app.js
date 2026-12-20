@@ -20,7 +20,7 @@ const fb=initializeApp(cfg),db=getFirestore(fb),ref=doc(db,'omniplay','workspace
 const CUSTOMER_OPTION_VERSION=4,DEFAULT_CUSTOMER_TYPES=['一般平台','IR平台'],DEFAULT_CUSTOMER_PROGRESS=['測試環境對接中','正式環境對接中','正式上線','已暫停','已終止'],DEFAULT_COMM_APPS=['Telegram','Teams'];
 const GAME_LIST_HEADERS=['GAME ID','GAME VERSION','LIST OF GAMES','MANUFACTURER','DENOMINATION','GAME TYPE','NO. OF LINES','BET (PHP) MINIMUM','BET (PHP) MAXIMUM','MAX PRIZE (PHP)','MAX PRIZE MULTIPLIER','PROGRESSIVE JACKPOT GROUP','JACKPOT RANGE MIN (PHP)','JACKPOT RANGE MAX (PHP)','JACKPOT RTP RESERVE %','JACKPOT RTP INCREMENT %','TOTAL JACKPOT RTP %','BASE GAME RTP %','TOTAL PAYOUT % (THEORETICAL)'];
 const OP_GAME_HEADERS=['Game ID','中文遊戲名稱 / Game Name (Mandarin)','英文遊戲名稱 / Game Name (English)','Game Status','Release Date','Pagcor Approval','Free Spin','Game Version','Manufacturer','Denomination','Game Type','No. of Lines','Bet (PHP) Minimum','Bet (PHP) Maximum','Max Prize (PHP)','Max Prize Multiplier','Progressive Jackpot Group','Jackpot Range Min (PHP)','Jackpot Range Max (PHP)','Jackpot RTP Reserve %','Jackpot RTP Increment %','Total Jackpot RTP %','Base Game RTP %','Total Payout % (Theoretical)'];
-const PLATFORM_IMPORT_VERSION=2,IMPORTED_PLATFORMS=[
+const PLATFORM_IMPORT_VERSION=3,IMPORTED_PLATFORMS=[
  [
   "789BINGO",
   "BGS",
@@ -633,7 +633,72 @@ function seedOpList(){
  }
  state.opListSeeded=3;
 }
-async function load(){const savedView=readSavedView();let loadedSignature=null;try{const s=await workspaceRead(getDoc(ref));
+function mergePlatformSheet(customers,delta,groups){
+ const norm=v=>String(v||'').replace(/\s+/g,'').toLowerCase();
+ const key=(n,d)=>JSON.stringify([norm(n),norm(d)]);
+ const records=new Map(IMPORTED_PLATFORMS.map(r=>[key(r[0],r[1]),r]));
+ if(!Array.isArray(delta)||delta.length!==18)throw Error('平台同步資料不完整');
+ for(const row of delta){
+  if(!Array.isArray(row)||row.length!==6||!row.every(v=>typeof v==='string'))throw Error('平台欄位錯誤');
+  records.set(key(row[0],row[1]),row);
+ }
+ if(records.size!==66)throw Error('平台筆數不符');
+ const result=customers.map(u=>({...u}));
+ const domain=u=>u.domain||u.username||'';
+ for(const [id,[name,code,customerType,progress,launchDate,notes]] of records){
+  let targets=result.filter(u=>key(u.name,domain(u))===id);
+  if(code==='GSPHT'){
+   const split=result.filter(u=>norm(domain(u))==='gspht'&&['okfun','okcard','123go'].includes(norm(u.name)));
+   if(split.length){
+    for(const u of split){
+     if(customerType)u.customerType=customerType;
+     if(notes&&!u.notes?.includes(notes))u.notes=[u.notes,notes].filter(Boolean).join('\n');
+     if(norm(u.name)==='123go')Object.assign(u,{progress,launchDate});
+     else u.progress='已暫停';
+    }
+    if(!targets.length)continue;
+   }
+  }
+  if(!targets.length){
+   const match=result.filter(u=>(code?norm(domain(u))===norm(code):!u.domain)&&
+    (norm(name)===norm(u.name)||(['newport','casinofilipino','lakiwin'].includes(norm(u.name))&&norm(name).startsWith(norm(u.name)))));
+   if(match.length===1)targets=match;
+  }
+  if(!targets.length){
+   const groupId=norm(name)==='jlcs'?(groups.find(g=>g.name==='OMNIPLAY')?.id||''):'';
+   const u={id:uid('usr'),name,domain:code,customerType:'',progress:'',launchDate:'',notes:'',commApp:'',groupId};
+   result.push(u);targets=[u];
+  }
+  for(const u of targets){
+   if(customerType)u.customerType=customerType;
+   if(progress)u.progress=progress;
+   if(launchDate&&!(launchDate.length===7&&u.launchDate?.startsWith(launchDate+'-')))u.launchDate=launchDate;
+   if(notes&&!u.notes?.includes(notes))u.notes=[u.notes,notes].filter(Boolean).join('\n');
+  }
+ }
+ return result;
+}
+async function syncPlatformSheet(){
+ await runTransaction(db,async tx=>{
+  const current=await tx.get(ref);
+  if(!current.exists())return;
+  const data=current.data();
+  if(Number(data.platformImportVersion)>=PLATFORM_IMPORT_VERSION)return;
+  const source=await tx.get(doc(db,'omniplay','platform-import-20261220-v3'));
+  const customers=mergePlatformSheet(data.customers||[],JSON.parse(source.data()?.rowsJson||'[]'),data.customerGroups||[]);
+  tx.update(ref,{customers,platformImportVersion:PLATFORM_IMPORT_VERSION,customerTypeOptions:[...new Set([...(data.customerTypeOptions||DEFAULT_CUSTOMER_TYPES),'未知'])],updatedAt:new Date().toISOString()});
+ });
+}
+async function load(){const savedView=readSavedView();let loadedSignature=null;try{let s=await workspaceRead(getDoc(ref));
+if(window.__omniplayCanEdit&&s.exists()&&!(Number(s.data().platformImportVersion)>=PLATFORM_IMPORT_VERSION)){
+ try{
+  await syncPlatformSheet();
+  s=await workspaceRead(getDoc(ref));
+ }catch(error){
+  console.error(error);
+  $('#cloudStatus').textContent='⚠️ 平台同步未完成，請重新整理重試';
+ }
+}
 if(s.exists()){Object.assign(state,s.data());loadedSignature=workspaceDataSignature();savedWorkspaceSignature=loadedSignature;renderNav()}
 else{try{state.categories=JSON.parse(localStorage.getItem(KEY)||'[]')}catch{}cloud=true;
 await saveNow()}state.customerGroups||=[];
@@ -645,12 +710,7 @@ state.customerTypeOptions||=[...DEFAULT_CUSTOMER_TYPES];
 state.customerProgressOptions||=[...DEFAULT_CUSTOMER_PROGRESS];
 state.customerCommAppOptions||=[...DEFAULT_COMM_APPS];
 state.customers.map(u=>u.commApp).filter(Boolean).forEach(value=>{if(!state.customerCommAppOptions.includes(value))state.customerCommAppOptions.push(value)});
-if(window.__omniplayCanEdit&&(Number(state.platformImportVersion)||0)<PLATFORM_IMPORT_VERSION){
-const existingByPlatform=new Map();
-state.customers.forEach(customer=>{const name=String(customer.name||'').replace(/\s+/g,' ').trim().toLowerCase(),domain=String(customer.domain||customer.username||'').trim().toLowerCase();if(name&&!existingByPlatform.has(name+'|'+domain))existingByPlatform.set(name+'|'+domain,customer)});
-IMPORTED_PLATFORMS.forEach(([name,domain,customerType,progress,launchDate,notes])=>{const key=name.trim().toLowerCase()+'|'+domain.trim().toLowerCase();let found=existingByPlatform.get(key);if(found){const data={name,domain,customerType,progress,launchDate,notes};Object.entries(data).forEach(([field,value])=>{if(value&&found[field]!==value)found[field]=value})}else{found={id:uid('usr'),name,domain,customerType,progress,launchDate,notes,commApp:'',groupId:''};state.customers.push(found)}existingByPlatform.set(key,found)});
-state.platformImportVersion=PLATFORM_IMPORT_VERSION;
-}
+if(window.__omniplayCanEdit&&!state.customerTypeOptions.includes('未知'))state.customerTypeOptions.push('未知');
 if(loadedSignature!==null)seedOpList();
 state.customerGroups.forEach(g=>{g.allowedPages||=[];
 g.pageOrder||=[]});
@@ -948,6 +1008,10 @@ w.innerHTML=`<style>
 .platform-directory .branch-summary td{overflow-wrap:anywhere;line-height:1.55}
 .platform-directory .branch-detail td:first-child strong{padding-left:14px;color:#587394;font-weight:400}
 .platform-directory tr[hidden]{display:none!important}
+.platform-list-workspace .platform-directory tr.platform-ended td{background:#fff2f2;color:#73232a}
+.platform-list-workspace .platform-directory tr.platform-ended td:first-child{border-left:3px solid #cf4451}
+.platform-list-workspace .platform-directory tr.platform-ended:hover td{background:#ffe6e7}
+.platform-ended .ended-label{display:inline-block;color:#971b2c;background:#ffdadd;border:1px solid #f4b8bf;padding:2px 9px;border-radius:14px;font-weight:700;white-space:nowrap}
 </style><div class="customer-hero"><div><div class="eyebrow">PLATFORM DIRECTORY</div><h2>所有平台列表</h2><p>${view==="game"?"同一客戶的分線合併顯示，展開可查看及編輯各分線。":"保留自訂分類，其餘依平台名稱、客戶域名分組。"}</p></div><div class="customer-tools">${window.__omniplayCanEdit?'<button class="secondary" id="directorySortBtn">'+(customerLanguage==='en'?'Arrange Groups':'編輯順序')+'</button>':''}${canManageGroupCategories()?'<button type="button" class="secondary" id="groupManagerBtn">'+(customerLanguage==='en'?'Group Categories':'群組分類管理')+'</button>':''}<button class="primary" id="newPlatform">＋ 新增平台</button></div></div><div class="directory-controls"><select id="directoryView" aria-label="檢視方式"><option value="platform">依平台</option><option value="game">依 GAME LIST</option></select><input type="search" id="platformDirectorySearch" aria-label="搜尋平台、域名或 GAME LIST 群組" placeholder="搜尋平台、域名或 GAME LIST 群組"><span id="directorySummary" role="status"></span></div><section class="platform-directory"><div class="platform-table-wrap"><table><thead><tr>${view==="game"?`<th style="width:20%">平台名稱</th><th style="width:21%">客戶域名</th><th style="width:21%">所屬群組 / GAME LIST 權限</th><th style="width:25%">備註</th><th style="width:13%;text-align:right">操作</th>`:`<th style="width:15%">平台名稱</th><th style="width:10%">客戶域名</th><th style="width:15%">所屬群組 / GAME LIST 權限</th><th style="width:10%">客戶類型</th><th style="width:12%">對接進度</th><th style="width:11%">上線日期</th><th style="width:14%">備註</th><th style="width:13%;text-align:right">操作</th>`}</tr></thead><tbody id="platformRows"></tbody></table></div><div id="platformEmpty" class="empty-mini hidden"><strong>尚未建立平台</strong></div></section>`;
 const rows=$('#platformRows');
 const search=$('#platformDirectorySearch');
@@ -1002,6 +1066,10 @@ sections.forEach(({children,ungrouped,parentName,relation})=>{
  tr.dataset.platformId=u.id;
  tr.className=[isGrouped?'platform-group-member':'platform-standalone',summary?'branch-detail':'',childIndex++===children.length-1?'platform-block-end':''].filter(Boolean).join(' ');
  tr.innerHTML=`<td><strong>${esc(u.name||'未命名')}</strong></td><td>${esc(u.domain||u.username||'—')}</td><td>${group?'<span class="platform-group-pill">'+esc(group.name)+'</span>':'<span class="platform-muted">未設定</span>'}</td>${view==="game"?"":`<td>${esc(u.customerType||'—')}</td><td>${esc(u.progress||'—')}</td><td>${esc(formatLaunchDate(u.launchDate))}</td>`}<td><div class="platform-notes" title="${esc(u.notes||'')}">${esc(u.notes||'—')}</div></td><td><div class="platform-action-row">${ungrouped?'<button type="button" class="platform-create-category">建立分類</button>':''}<button type="button" class="platform-edit">編輯</button><button type="button" class="customer-delete">刪除</button></div></td>`;
+ if(view==='platform'&&u.progress==='已終止'){
+  tr.classList.add('platform-ended');
+  tr.cells[4].innerHTML='<span class="ended-label">已終止</span>';
+ }
  if(ungrouped)tr.querySelector('.platform-create-category').onclick=()=>openPlatformDirectoryEditor([u],u.name||'新分類');
  tr.querySelector('.platform-edit').onclick=()=>openCustomerDialog(u.groupId,u);
  tr.querySelector('.customer-delete').onclick=()=>{if(!confirm(`確定刪除平台「${u.name}」？`))return;state.customers=state.customers.filter(customer=>customer.id!==u.id);save();renderCustomers()};
