@@ -955,17 +955,41 @@ function ruleCells(lines){
  const value=new Set(names).size>1?'分線不同':names[0];
  return check('uatPagcorRequired','UAT')+check('prodPagcorRequired','PROD')+'<td class="rule-cell">'+(editable?'<button type="button" class="pick-jackpots" aria-label="'+title+' 彩金" aria-haspopup="dialog">'+esc(value||'未設定')+'</button>':esc(value||'—'))+'</td>';
 }
+async function persistDirectoryRule(u,key,value){
+ if(!['uatPagcorRequired','prodPagcorRequired','directoryJackpots'].includes(key)||!u.id)throw Error('無法辨識平台或設定欄位');
+ const expected=u[key];
+ const write=saveQueue.catch(()=>{}).then(async()=>{
+  if(!cloud||!window.__omniplayCanEdit||!canAccessPlatformList())throw Error('請確認登入狀態及平台編輯權限');
+  await runTransaction(db,async tx=>{
+   const snap=await tx.get(ref);
+   const customers=snap.data()?.customers;
+   if(!Array.isArray(customers))throw Error('找不到平台列表，請重新載入');
+   const matches=customers.filter(item=>item.id===u.id);
+   if(matches.length!==1)throw Error('平台資料已變動，請重新載入');
+   const current=matches[0];
+   if(JSON.stringify(current[key])===JSON.stringify(value))return;
+   if(JSON.stringify(current[key])!==JSON.stringify(expected))throw Error('此欄位已由其他人修改，請重新載入後再確認');
+   tx.update(ref,{customers:customers.map(item=>item===current?{...item,[key]:value}:item),updatedAt:new Date().toISOString()});
+  });
+  const wasClean=savedWorkspaceSignature===workspaceDataSignature();
+  u[key]=value;
+  const active=state.customers.find(item=>item.id===u.id);
+  if(active)active[key]=value;
+  if(wasClean)savedWorkspaceSignature=workspaceDataSignature();
+ });
+ saveQueue=write.catch(()=>{});
+ return write;
+}
 function bindDirectoryRules(tr,u,lines,summary){
  const fields=tr.querySelectorAll('.rule-cell input,.pick-jackpots');
  async function commit(key,value){
   if(!cloud||!window.__omniplayCanEdit||!canAccessPlatformList()||!state.customers.includes(u))return false;
-  const old=u[key];u[key]=value;
   fields.forEach(el=>el.disabled=true);
   try{
-   await saveNow(true);
+   await persistDirectoryRule(u,key,value);
   }catch(error){
-   if(old===undefined)delete u[key];else u[key]=old;
-   alert('設定儲存失敗，請重新確認。');return false;
+   console.error('Platform rule save',error);
+   alert((u.name||u.domain)+' 設定未儲存。'+firebaseError(error));return false;
   }finally{fields.forEach(el=>el.disabled=false)}
   if(summary){
    summary.querySelectorAll('.rule-cell').forEach(el=>el.remove());
