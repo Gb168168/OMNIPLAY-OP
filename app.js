@@ -962,6 +962,7 @@ function renderCustomers({editedId}={}){if(pendingGroupPermissions?.(()=>renderC
 const oldViewport=$('#workspace .platform-table-wrap');
 const expandedLines=new Set(Array.from(oldViewport?.querySelectorAll('tr[data-branch-open="true"]')||[],tr=>tr.dataset.branchKey));
 const previousSearch=$('#platformDirectorySearch')?.value||'';
+const filtersExpanded=$('#toggleDirectoryFilters')?.getAttribute('aria-expanded')==='true';
 const previousFilters=Object.fromEntries(Array.from(document.querySelectorAll('.dir-options button[aria-pressed="true"]'),b=>[b.name,b.value]));
 const view=$('#directoryView')?.value==='game'?'game':'platform';
 const oldTop=oldViewport?.scrollTop||0;
@@ -1040,6 +1041,11 @@ w.innerHTML=`<style>
 #workspace .customer-hero>.ir-notice{margin:0 auto 0 0;min-width:0;border-radius:8px}
 #workspace .customer-hero>:is(:first-child,.customer-tools){flex-shrink:0}
 #workspace .directory-controls{margin-bottom:5px;gap:6px}
+#workspace .directory-controls>:is(#directoryView,#platformDirectorySearch,#resetDirectory,#toggleDirectoryFilters){box-sizing:border-box;height:42px!important;min-height:42px!important;margin:0!important;align-self:center;padding-block:0!important}
+#workspace .directory-controls:has(#toggleDirectoryFilters[aria-expanded=false]) :is(#dirType,#resetDirectory),#workspace .directory-controls:has(#toggleDirectoryFilters[aria-expanded=false])+#dirOther{display:none}
+#workspace #toggleDirectoryFilters[aria-expanded=true]{background:#e8f1ff;color:#17579f;border-color:#94baf0}
+#workspace :is(#dirType,#dirOther) .dir-strip{box-sizing:border-box;height:42px;padding-block:0}
+#workspace .dir-options button{padding-block:3px}
 #dirType{flex:1 1 345px;min-width:0}
 #dirOther{display:grid;gap:4px;margin-bottom:8px;flex:none;min-width:0}
 .dir-strip{display:flex;align-items:center;gap:6px;padding:3px 6px;background:white;border:1px solid #e0e7f1;border-radius:8px;min-width:0}
@@ -1053,7 +1059,9 @@ w.innerHTML=`<style>
 @media(max-width:1100px){#workspace .customer-hero{flex-wrap:wrap;gap:6px}#workspace .customer-hero>.ir-notice{margin:0}}
 @media(max-width:700px){
  #workspace .directory-controls #directorySummary{grid-column:2;grid-row:2;text-align:right}
- #resetDirectory{grid-column:1;grid-row:2;padding:4px;font-size:12px;min-height:30px}
+ #toggleDirectoryFilters{grid-column:1;grid-row:2}
+ #resetDirectory{grid-column:1/-1;grid-row:4;font-size:12px}
+ #workspace .directory-controls>:is(#resetDirectory,#toggleDirectoryFilters){height:34px!important;min-height:34px!important}
  #dirType{grid-column:1/-1}
  #workspace .ir-notice{font-size:12px;padding:2px 8px}
  .dir-strip{padding:2px;gap:2px}
@@ -1063,7 +1071,7 @@ w.innerHTML=`<style>
 }
 </style><div class="customer-hero"><div><div class="eyebrow">PLATFORM DIRECTORY</div><h2>所有平台列表</h2><p>${view==="game"?"同一客戶的分線合併顯示，展開可查看及編輯各分線。":"保留自訂分類，其餘依平台名稱、客戶域名分組。"}</p></div><div class="ir-notice"><span id="irNoticeText">${esc(notice)}</span>${window.__omniplayCanEdit?'<button id="editIrNotice">編輯提醒</button>':''}</div><div class="customer-tools">${window.__omniplayCanEdit?'<button class="secondary" id="directorySortBtn">'+(customerLanguage==='en'?'Arrange Groups':'編輯順序')+'</button>':''}${canManageGroupCategories()?'<button type="button" class="secondary" id="groupManagerBtn">'+(customerLanguage==='en'?'Group Categories':'群組分類管理')+'</button>':''}<button class="primary" id="newPlatform">＋ 新增平台</button></div></div>
 
-<div class="directory-controls"><select id="directoryView" aria-label="檢視方式"><option value="platform">依平台</option><option value="game">依 GAME LIST</option></select><input type="search" id="platformDirectorySearch" aria-label="搜尋平台、域名、群組或備註" placeholder="搜尋平台、域名、群組或備註"><div id="dirType"></div><button id="resetDirectory" class="secondary">清除篩選</button><span id="directorySummary" role="status"></span></div><div id="dirOther"></div><section class="platform-directory"><div class="platform-table-wrap"><table><thead><tr>${view==="game"?`<th style="width:16%">平台名稱</th><th style="width:17%">客戶域名</th><th style="width:17%">所屬群組 / GAME LIST 權限</th><th style="width:17%">通訊群組</th><th style="width:20%">GAME LIST 備註</th><th style="width:13%;text-align:right">操作</th>`:`<th style="width:12%">平台名稱</th><th style="width:8%">客戶域名</th><th style="width:12%">所屬群組 / GAME LIST 權限</th><th style="width:8%">客戶類型</th><th style="width:12%">對接進度</th><th style="width:9%">上線日期</th><th style="width:12%">通訊群組</th><th style="width:14%">平台備註</th><th style="width:13%;text-align:right">操作</th>`}</tr></thead><tbody id="platformRows"></tbody></table></div><div id="platformEmpty" class="empty-mini hidden"><strong>尚未建立平台</strong></div></section>`;
+<div class="directory-controls"><select id="directoryView" aria-label="檢視方式"><option value="platform">依平台</option><option value="game">依 GAME LIST</option></select><input type="search" id="platformDirectorySearch" aria-label="搜尋平台、域名、群組或備註" placeholder="搜尋平台、域名、群組或備註"><button type="button" class="secondary" aria-controls="dirType dirOther resetDirectory" aria-expanded="${filtersExpanded}" id="toggleDirectoryFilters">篩選</button><div id="dirType"></div><button id="resetDirectory" class="secondary">清除篩選</button><span id="directorySummary" role="status"></span></div><div id="dirOther"></div><section class="platform-directory"><div class="platform-table-wrap"><table><thead><tr>${view==="game"?`<th style="width:16%">平台名稱</th><th style="width:17%">客戶域名</th><th style="width:17%">所屬群組 / GAME LIST 權限</th><th style="width:17%">通訊群組</th><th style="width:20%">GAME LIST 備註</th><th style="width:13%;text-align:right">操作</th>`:`<th style="width:12%">平台名稱</th><th style="width:8%">客戶域名</th><th style="width:12%">所屬群組 / GAME LIST 權限</th><th style="width:8%">客戶類型</th><th style="width:12%">對接進度</th><th style="width:9%">上線日期</th><th style="width:12%">通訊群組</th><th style="width:14%">平台備註</th><th style="width:13%;text-align:right">操作</th>`}</tr></thead><tbody id="platformRows"></tbody></table></div><div id="platformEmpty" class="empty-mini hidden"><strong>尚未建立平台</strong></div></section>`;
 const rows=$('#platformRows');
 const search=$('#platformDirectorySearch');
 search.value=previousSearch;
@@ -1146,6 +1154,15 @@ const controls=Object.entries(filterFields).map(([key,title])=>{
  }
  return control;
 });
+const toggleFilters=$('#toggleDirectoryFilters');
+toggleFilters.onclick=()=>{
+ const open=toggleFilters.getAttribute('aria-expanded')!=='true';
+ toggleFilters.setAttribute('aria-expanded',String(open));
+ if(open)for(const rail of w.querySelectorAll('.dir-options')){
+  const active=rail.querySelector('[aria-pressed=true]');
+  if(active?.value)rail.scrollLeft+=active.getBoundingClientRect().left-rail.getBoundingClientRect().left;
+ }
+};
 $('#resetDirectory').onclick=()=>{controls.forEach(s=>s.value='');search.value='';search.oninput();w.querySelectorAll('.dir-options').forEach(el=>el.scrollLeft=0)};
 $('#editIrNotice')?.addEventListener('click',async event=>{
  if(!window.__omniplayCanEdit||!canAccessPlatformList()||!cloud)return;
@@ -1162,6 +1179,7 @@ function filterPlatformRows(){
 
  const normalizeSearch=value=>value.toLowerCase().replace(/\s+/g,'');
  const query=normalizeSearch(search.value);
+ toggleFilters.textContent=selected.length?'篩選 ('+selected.length+')':'篩選';
  const filtering=!!query||selected.length>0;
  const queried=new Set();
  for(const row of rows.querySelectorAll('tr[data-platform-id]')){

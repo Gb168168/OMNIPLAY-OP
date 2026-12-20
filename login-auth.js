@@ -131,7 +131,8 @@ function presenceClient() {
     localStorage.setItem(key, browserId);
   } catch {}
   const ua = navigator.userAgent;
-  const browser = /Edg[eAiOS]*\//.test(ua) ? 'Edge'
+  const browser = /\bGSA\//i.test(ua) ? 'Google App'
+    : /Edg[eAiOS]*\//.test(ua) ? 'Edge'
     : /OPR\//.test(ua) ? 'Opera'
     : /Firefox\/|FxiOS\//.test(ua) ? 'Firefox'
     : /Chrome\/|CriOS\//.test(ua) ? 'Chrome'
