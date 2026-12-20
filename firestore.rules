@@ -10,7 +10,7 @@ service cloud.firestore {
     function member() { return get(/databases/$(database)/documents/omniplay-member-access/$(request.auth.uid)).data; }
     function isAdmin() {
       return isOwner() || (signedIn() && configExists() && config().credentialsMigrated == true
-        && member().enabled == true && member().groupName in ['OMNIPLAY', 'OMNIPLAY Support']);
+        && member().enabled == true && member().groupName in ['OMNIPLAY Support']);
     }
     function canViewGroup(groupId) {
       return signedIn() && member().enabled == true && member().groupId == groupId
@@ -53,7 +53,7 @@ service cloud.firestore {
       allow list, delete: if isRondo();
       allow get: if isRondo() || (signedIn() && uid == request.auth.uid);
       allow create, update: if isRondo()
-        && get(/databases/$(database)/documents/omniplay-member-access/$(uid)).data.groupName in ['OMNIPLAY','OMNIPLAY Support']
+        && get(/databases/$(database)/documents/omniplay-member-access/$(uid)).data.groupName in ['OMNIPLAY Support']
         && get(/databases/$(database)/documents/omniplay-member-access/$(uid)).data.enabled == true
         && request.resource.data == {'enabled': true};
     }
@@ -258,7 +258,7 @@ service cloud.firestore {
     }
     match /omniplay-audit-events/{eventId} {
       allow read: if isAdmin() || (signedIn() && member().enabled == true
-        && member().internal == true && member().username.lower() == 'k');
+        && member().groupName == 'OMNIPLAY Support' && member().internal == true && member().username.lower() == 'k');
       allow create: if signedIn() && member().enabled == true
         && request.resource.data.keys().hasOnly(['authUid', 'username', 'name', 'groupName', 'action', 'item', 'createdAt', 'createdAtIso'])
         && request.resource.data.authUid == request.auth.uid

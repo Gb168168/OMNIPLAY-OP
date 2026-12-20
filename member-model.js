@@ -30,7 +30,7 @@ export function collectMembers(workspace) {
     names.add(normalized);
     result.push({ key: `${kind}:${group.id}:${member.id}`, username, password: String(member.password),
       name: member.name || username, groupId: group.id, groupName: group.name || '',
-      internal: ['OMNIPLAY', 'OMNIPLAY Support'].includes(String(group.name || '').trim()),
+      internal: ['OMNIPLAY Support'].includes(String(group.name || '').trim()),
       platformId: memberPlatformId(member, group, workspace.customers || [], kind) });
   };
   for (const group of groups) for (const member of group.members || []) push(member, group, 'member');
@@ -45,7 +45,7 @@ export function withoutCredentials(value) {
     .map(([key, item]) => [key, withoutCredentials(item)]));
 }
 export function isInternalReferenceCategory(category) {
-  return String(category?.name || '').replace(/^\s*📁\s*/, '').trim() === '內部參考，請勿外流';
+  return [category?.name,category?.displayName].some(name=>/^內部參考(?:[，,]\s*請勿外流)?$/.test(String(name||'').replace(/^\s*📁\s*/, '').trim()));
 }
 
 // Visibility is an additional gate; existing group grants still apply.
@@ -65,7 +65,7 @@ function sharedSheet(page,sources){
  else if(source?.snapshot)snapshot=source.snapshot;
  return {...page,snapshot:snapshot||{name:page.name},platformShared:true};
 }
-function internalGroup(group) { return ['OMNIPLAY', 'OMNIPLAY Support'].includes(String(group?.name || '').trim()); }
+function internalGroup(group) { return ['OMNIPLAY Support'].includes(String(group?.name || '').trim()); }
 export const CUSTOMER_OP_PAGE = 'page_op_game_customer';
 export const CUSTOMER_OP_DOCUMENT = 'op-game-customer-records';
 export function ensureCustomerOpPage(workspace) {
@@ -82,7 +82,8 @@ export function ensureCustomerOpPage(workspace) {
 export function customerGameCatalog(rowData = {}, recordData = {}, group = null, workspace = {}) {
   const rows = preferredGameRows(gameListRows(rowData));
   const source = recordData.records || {}, records = {}, fields = ['mandarinName', 'status', 'releaseDate', 'pagcor', 'freeSpin'];
-  const selected = rows.filter(row => Array.isArray(row) && String(row[0] ?? '').trim() && (
+  const exclusive = id => /獨家|独家|\bexclusive\b/i.test(String(source[id]?.status || '')) || source[id]?.exclusive === true;
+  const selected = rows.filter(row => Array.isArray(row) && (group?.name?.trim() !== 'OMNIPLAY' || !exclusive(String(row[0]).trim())) && String(row[0] ?? '').trim() && (
     !group || String(group.name||'').trim()==='OMNIPLAY Support' || (Array.isArray(source[String(row[0]).trim()]?.groupIds) && source[String(row[0]).trim()].groupIds.includes(group.id))
   )).map(row => projectLinkedRow(row.slice(0, 19).map(value => ['string', 'number', 'boolean'].includes(typeof value) ? value : ''), source[String(row[0]).trim()]?.linkedFieldRules, group?.id ?? null));
   for (const row of selected) {
@@ -106,7 +107,7 @@ export function customerGameCatalog(rowData = {}, recordData = {}, group = null,
 
 export function projectGroupGameDocument(id, value, rowData, recordData, group, workspace) {
   if (id === CUSTOMER_OP_DOCUMENT) return customerGameCatalog(rowData, recordData, group, workspace);
-  const internal = ['OMNIPLAY', 'OMNIPLAY Support'].includes(String(group.name || '').trim());
+  const internal = ['OMNIPLAY Support'].includes(String(group.name || '').trim());
   if (!internal && id === 'op-game-form-records') return { records: customerGameCatalog(rowData, recordData, group, workspace).records, updatedAt: value?.updatedAt || '' };
   if (!internal && id === 'game-list-online-page') return { rowsJson: customerGameCatalog(rowData, recordData, group, workspace).rowsJson, updatedAt: value?.updatedAt || '' };
   // Keep previously granted document IDs usable for sync, but replace hidden
@@ -119,7 +120,7 @@ export function projectGroupGameDocument(id, value, rowData, recordData, group, 
 }
 
 export function effectiveGroupPages(workspace, group) {
-  const internal = ['OMNIPLAY', 'OMNIPLAY Support'].includes(String(group.name || '').trim());
+  const internal = ['OMNIPLAY Support'].includes(String(group.name || '').trim());
   const privateIds = new Set((workspace.categories || []).filter(isInternalReferenceCategory).flatMap(category => (category.pages || []).map(page => page.id)));
   const allowed = new Set((group.allowedPages || []).filter(id => internal || !privateIds.has(id)));
   if (internal) for (const id of privateIds) allowed.add(id);

@@ -47,7 +47,7 @@ async function editable(db = getFirestore()) {
   const user = getAuth().currentUser;
   if (!user) return false;
   const config = await configuration(db), snap = await firebaseGetDoc(doc(db, 'omniplay-member-access', user.uid));
-  return config?.credentialsMigrated === true && snap.exists() && snap.data().enabled === true && ['OMNIPLAY', 'OMNIPLAY Support'].includes(String(snap.data().groupName || '').trim());
+  return config?.credentialsMigrated === true && snap.exists() && snap.data().enabled === true && ['OMNIPLAY Support'].includes(String(snap.data().groupName || '').trim());
 }
 async function passwordSecrets(db) {
   const result = new Map();
@@ -195,7 +195,7 @@ async function synchronize(db, workspace) {
     try {
       const uid = await provision(db, member), { password, key, ...safe } = member;
       const profile = { ...safe, memberKey: key, enabled: true,
-        superAdmin: false, role: previous.get(uid)?.role === 'admin' && getAuth().currentUser.uid !== ADMIN_UID ? 'admin' : 'member' };
+        superAdmin: false, role: safe.groupName==='OMNIPLAY Support' && previous.get(uid)?.role === 'admin' && getAuth().currentUser.uid !== ADMIN_UID ? 'admin' : 'member' };
       if (Object.keys(profile).some(key=>JSON.stringify(previous.get(uid)?.[key])!==JSON.stringify(profile[key]))) {
         const profileRef=doc(db,'omniplay-member-access',uid);
         await runTransaction(db,async transaction=>{
@@ -203,7 +203,7 @@ async function synchronize(db, workspace) {
           const keepGrant=existing?.enabled && existing.role==='admin' && existing.groupId===profile.groupId
             && existing.groupName==='OMNIPLAY Support' && profile.groupName==='OMNIPLAY Support'
             && existing.memberKey===profile.memberKey && existing.manageGroupCategories===true;
-          transaction.set(profileRef,{...profile,role:existing?.role==='admin' && getAuth().currentUser.uid!==ADMIN_UID?'admin':'member',manageGroupCategories:!!keepGrant});
+          transaction.set(profileRef,{...profile,role:profile.groupName==='OMNIPLAY Support' && existing?.role==='admin' && getAuth().currentUser.uid!==ADMIN_UID?'admin':'member',manageGroupCategories:!!keepGrant});
         });
       }
     } catch (error) { failures.push(`${member.username} (${error.code || '同步失敗'})`); }
@@ -272,8 +272,8 @@ export async function transferToRondo(password, db = getFirestore()) {
   const workspace = snap.data();
   workspace.customerGroups ||= [];
   let group = (workspace.customerGroups || []).find(item => (item.members || []).some(member => normalizeUsername(member.username) === 'rondo'));
-  if (!group) group = (workspace.customerGroups || []).find(item => ['OMNIPLAY', 'OMNIPLAY Support'].includes(item.name));
-  if (!group) { group = { id: 'rondo-owner-group', name: 'OMNIPLAY', members: [], allowedPages: [], pageOrder: [] }; workspace.customerGroups.push(group); }
+  if (!group) group = (workspace.customerGroups || []).find(item => ['OMNIPLAY Support'].includes(item.name));
+  if (!group) { group = { id: 'rondo-owner-group', name: 'OMNIPLAY Support', members: [], allowedPages: [], pageOrder: [] }; workspace.customerGroups.push(group); }
   group.members ||= [];
   let member = group.members.find(item => normalizeUsername(item.username) === 'rondo');
   if (!member) { member = { id: 'rondo-owner', name: 'Rondo', username: 'Rondo' }; group.members.push(member); }
