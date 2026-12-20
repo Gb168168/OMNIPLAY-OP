@@ -763,23 +763,18 @@ html[data-theme="light"] #customerForm .add-option { background: #f3f7fd; border
  #workspace #directorySummary{grid-column:1/-1;font-size:12px;line-height:1.4}
  #workspace.platform-list-workspace .platform-directory{border:0;border-radius:0;background:transparent}
  #workspace .platform-directory .platform-table-wrap{scrollbar-gutter:auto}
- #workspace .platform-directory table,#workspace .platform-directory tbody{display:block;min-width:0;width:100%}
- #workspace .platform-directory thead{position:absolute;clip-path:inset(50%);width:1px;height:1px;overflow:hidden}
- #platformRows tr:not([hidden]){display:grid;grid-template-columns:repeat(2,minmax(0,1fr));gap:9px 12px;margin-bottom:8px;border-radius:12px;border:1px solid #dbe5f1;background:white;overflow:hidden;padding:12px}
- #workspace.platform-list-workspace #platformRows tr>td{display:block;min-width:0;padding:0!important;border:0;background:transparent;text-align:left!important;overflow-wrap:anywhere;line-height:1.45}
- #workspace.platform-list-workspace #platformRows tr>td:first-child{padding-inline:0!important;font-size:16px}
- #platformRows tr.platform-group-heading:not([hidden]){display:block;background:#e6effb;padding:8px 10px;border-color:#d4e2f4}
- #workspace.platform-list-workspace #platformRows tr.platform-group-heading td:first-child{font-size:14px;text-align:left!important;padding:0!important}
- #platformRows tr.platform-ended:not([hidden]){background:#fff2f2;border-color:#f0bdc3;border-left:4px solid #cf4451}
- #platformRows tr.branch-detail:not([hidden]){border-left:4px solid #97b8e3}
- #platformRows tr.branch-summary td:nth-child(-n+2),#platformRows tr:not(.platform-group-heading) td:nth-last-child(-n+2){grid-column:1/-1}
- #workspace #platformRows td[data-mobile-empty]{display:none!important}
- #platformRows td[data-field-label]::before{content:attr(data-field-label);display:block;color:#576b83;font-size:11px;font-weight:500;margin-bottom:2px}
- #workspace #platformRows .platform-action-row{border-top:1px solid #dce5ef;padding-top:8px;display:flex;flex-wrap:wrap;gap:6px}
- #workspace #platformRows .platform-action-row button{font-size:13px;padding:7px 10px;min-height:38px}
- #workspace #platformRows .platform-action-row .platform-edit{background:#edf4ff;color:#2459a0}
- #workspace #platformRows .platform-action-row .customer-delete{color:#ab3444}
- #workspace #platformRows .branch-toggle{display:flex;align-items:center;gap:4px;flex-wrap:wrap}
+ #workspace.platform-list-workspace .platform-directory{background:white;border:1px solid #dce5f0;border-radius:10px}
+ #workspace .platform-directory table{min-width:960px;border-collapse:separate;border-spacing:0}
+ #workspace .platform-directory table:has(th:last-child:nth-child(5)){min-width:780px}
+ #workspace.platform-list-workspace .platform-directory :is(th,td){font-size:12px;padding:7px 8px;line-height:1.4;overflow-wrap:anywhere}
+ #workspace.platform-list-workspace .platform-directory tr:not(.platform-group-heading)>:first-child{position:sticky;left:0;z-index:2;padding-inline-start:8px!important;box-shadow:1px 0 #dce5ef}
+ #workspace.platform-list-workspace .platform-directory thead tr>th:first-child{z-index:6}
+ #workspace .platform-directory .platform-standalone:not(.platform-ended)>td:first-child{background:white}
+ #workspace.platform-list-workspace .platform-directory tr.platform-group-heading>td:first-child{text-align:left!important;padding:7px 10px!important}
+ #workspace .platform-directory .platform-action-row{flex-wrap:wrap;gap:4px}
+ #workspace .platform-directory .platform-action-row button{padding:5px 6px;min-height:30px}
+ #workspace .platform-directory .platform-group-pill{white-space:normal}
+ #workspace .platform-directory .platform-relation{margin-left:6px}
  #groupManagerDialog,#groupMembersDialog,dialog.directory-sort{max-width:calc(100vw - 16px);max-height:90dvh;box-sizing:border-box}
  #groupManagerDialog #groupManagerList .group-manager-actions{grid-column:1/-1;display:flex;flex-wrap:wrap;gap:5px}
  #groupManagerDialog #groupManagerList .group-manager-actions button{min-height:38px;flex:1 1 auto;padding:6px 7px}
@@ -794,4 +789,41 @@ html[data-theme="light"] #customerForm .add-option { background: #f3f7fd; border
  html .sidebar.compact-navigation{gap:3px;padding-inline:5px}
  html .sidebar.compact-navigation>#addCategoryBtn{padding-inline:5px}
  #workspace.platform-list-workspace .customer-tools button{font-size:12px}
+}
+
+html .sidebar.compact-navigation #gameSourceUpdatesButton{
+ display:flex;align-items:center;justify-content:center;flex:0 0 36px;width:36px;min-width:36px;height:36px;min-height:36px;
+ font-size:0;line-height:0;padding:0;color:#2d557f
+}
+html .sidebar.compact-navigation #gameSourceUpdatesButton::before{
+ content:"";display:block;width:19px;height:19px;flex:none;background:currentColor;
+ --update-icon:url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 24 24' fill='none' stroke='black' stroke-width='2' stroke-linecap='round' stroke-linejoin='round'%3E%3Cpath d='M21 4v6h-6M3 20v-6h6M21 10a9 9 0 0 0-15-5L3 8m0 6a9 9 0 0 0 15 5l3-3'/%3E%3C/svg%3E");
+ -webkit-mask:var(--update-icon) center/contain no-repeat;mask:var(--update-icon) center/contain no-repeat
+}
+html .sidebar.compact-navigation #gameSourceUpdatesButton[data-pending=true]::after{line-height:14px}
+#auditFilterDialog #activeSessionPanel>div:first-child{gap:8px;flex-wrap:wrap}
+#auditFilterDialog #activeSessionPanel>div:first-child>div:last-child{flex:none;white-space:nowrap;margin-left:auto}
+#auditFilterDialog #refreshActiveSessions{white-space:nowrap;flex:none;padding:7px 11px}
+#auditFilterDialog #activeSessionCountdown{white-space:nowrap;font-size:13px}
+#auditFilterDialog :is(#activeSessionRows,#auditFilterBody) td{font-variant-numeric:tabular-nums}
+@media(max-width:700px){
+ #auditFilterDialog[open]{width:calc(100vw - 16px)!important;max-width:calc(100vw - 16px)!important;max-height:94dvh!important;overflow:auto}
+ #auditFilterDialog>section{padding:12px!important}
+ #auditFilterDialog>section>div:first-child,#auditFilterDialog [role=tablist]{margin-bottom:9px!important}
+ #auditFilterDialog h2{font-size:19px}
+ #auditFilterDialog .audit-filters{display:grid!important;grid-template-columns:repeat(2,minmax(0,1fr));padding:9px!important;gap:7px!important;margin-bottom:10px!important}
+ #auditFilterDialog .audit-filters label{min-width:0!important}
+ #auditFilterDialog .audit-filters :is(input,select,.audit-date-field){min-width:0;width:100%;box-sizing:border-box}
+ #auditFilterDialog .audit-filters :is(input,select){font-size:14px}
+ #auditFilterDialog #auditCount{grid-column:1/-1;font-size:12px!important}
+ #auditFilterDialog #activeSessionPanel{margin-bottom:10px!important;padding:9px!important}
+ #auditFilterDialog #activeSessionPanel>div:first-child{display:grid!important;grid-template-columns:1fr auto;gap:4px 6px;align-items:center}
+ #auditFilterDialog #activeSessionPanel>div:first-child>div:first-child{display:contents}
+ #auditFilterDialog #activeSessionPanel strong{font-size:14px}
+ #auditFilterDialog #activeSessionPanel small{grid-row:2;grid-column:1/-1;font-size:11px}
+ #auditFilterDialog #refreshActiveSessions{font-size:13px;min-height:34px}
+ #auditFilterDialog #activeSessionRows{margin-top:6px!important}
+ #auditFilterDialog[open] :is(#activeSessionRows,#auditFilterBody) :is(th,td){padding:7px 6px;font-size:12px;white-space:nowrap}
+ #auditFilterDialog #activeSessionRows summary{font-size:12px}
+ #auditFilterDialog #auditFilterBody{max-height:52dvh!important}
 }
