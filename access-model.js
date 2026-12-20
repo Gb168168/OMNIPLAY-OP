@@ -12,10 +12,10 @@ export function accessSession(user, config, profile, view) {
       role: 'owner', superAdmin: true, canEdit: true, bootstrap: ownerUid === BOOTSTRAP_UID, allowedPages: [] };
   }
   if (user.uid === BOOTSTRAP_UID || !profile?.enabled) return null;
-  const administrator = config?.credentialsMigrated === true && ['OMNIPLAY', 'OMNIPLAY Support'].includes(String(profile.groupName || '').trim());
+  const administrator = config?.credentialsMigrated === true && ['OMNIPLAY Support'].includes(String(profile.groupName || '').trim());
   if (!administrator && !view?.enabled) return null;
   return { authUid: user.uid, username: profile.username, name: profile.name || profile.username,
-    groupId: profile.groupId, groupName: profile.groupName, internal: !!profile.internal,
+    groupId: profile.groupId, groupName: profile.groupName, internal: administrator,
     manageGroupCategories: profile.role==='admin' && profile.groupName==='OMNIPLAY Support' && profile.manageGroupCategories===true,
     platformId: profile.platformId || '', role: administrator ? 'admin' : 'member', superAdmin: false, canEdit: administrator, bootstrap: false,
     allowedPages: administrator ? [] : view.allowedPages || [] };
