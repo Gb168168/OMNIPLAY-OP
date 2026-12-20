@@ -591,16 +591,17 @@ const opListPlatforms=new Set([
  'Funalomax','789Bingo','789Play','Endless Motion','Megaperya','Sayaking','JLCS','123Go'
 ].map(opListKey));
 function seedOpList(){
- if(state.opListSeeded||!window.__omniplaySession?.superAdmin||!window.__omniplayCanEdit)return;
+ if(state.opListSeeded===2||!window.__omniplaySession?.superAdmin||!window.__omniplayCanEdit)return;
  let group=state.customerGroups.find(g=>opListKey(g.name)===opListKey(opListName));
  if(!group){
   group=newCustomerGroup(opListName);
   state.customerGroups.push(group);
  }
+ const staffIds=new Set(state.customerGroups.filter(g=>g.name?.trim()==='OMNIPLAY').map(g=>g.id));
  for(const row of state.customers){
-  if(!row.groupId&&opListPlatforms.has(opListKey(row.name)))row.groupId=group.id;
+  if(opListPlatforms.has(opListKey(row.name))&&(!row.groupId||staffIds.has(row.groupId)))row.groupId=group.id;
  }
- state.opListSeeded=true;
+ state.opListSeeded=2;
 }
 function directoryGroupLabel(g){
  if(opListKey(g.name)===opListKey(opListName))return 'OMNIPLAY';
@@ -637,7 +638,7 @@ if(loadedSignature!==null&&loadedSignature!==workspaceDataSignature())save();
 if(!$('#cloudStatus').textContent.startsWith('⚠️'))$('#cloudStatus').textContent='☁️ Firestore 雲端資料'}catch(e){console.error(e);
 $('#cloudStatus').textContent='⚠️ '+firebaseError(e);$('#emptyState').classList.remove('hidden');$('#emptyState').innerHTML='<div><h2>工作區載入失敗</h2><p>'+esc(e.message||'雲端連線異常')+'</p><button class="primary" data-retry-workspace>重新載入</button></div>';$('#emptyState [data-retry-workspace]').onclick=()=>location.reload();return}renderNav();
 if(savedView?.mode==='customers')renderCustomers();else renderPage();watchCustomerPermissions();installReleaseNotifications({db,state,openNotificationGame});if(!isCustomerPortal()){installGameSourceUpdates({db,openGame:openSourceUpdateGame});installMobilePreview();}}
-function payload(){const categories=(state.categories||[]).map(category=>({...category,pages:(category.pages||[]).map(page=>{if(page.type!=='sheet')return page;const{snapshot,...metadata}=page;return metadata})}));return{...(state.opListSeeded?{opListSeeded:true}:{}),categories,customerGroups:state.customerGroups,customers:state.customers,customerTypeOptions:state.customerTypeOptions,customerProgressOptions:state.customerProgressOptions,customerCommAppOptions:state.customerCommAppOptions,customerOptionVersion:state.customerOptionVersion,platformImportVersion:state.platformImportVersion,updatedAt:new Date().toISOString()}}function save(){if(!window.__omniplayCanEdit)return;localStorage.setItem(KEY,JSON.stringify(state.categories));
+function payload(){const categories=(state.categories||[]).map(category=>({...category,pages:(category.pages||[]).map(page=>{if(page.type!=='sheet')return page;const{snapshot,...metadata}=page;return metadata})}));return{...(state.opListSeeded?{opListSeeded:state.opListSeeded}:{}),categories,customerGroups:state.customerGroups,customers:state.customers,customerTypeOptions:state.customerTypeOptions,customerProgressOptions:state.customerProgressOptions,customerCommAppOptions:state.customerCommAppOptions,customerOptionVersion:state.customerOptionVersion,platformImportVersion:state.platformImportVersion,updatedAt:new Date().toISOString()}}function save(){if(!window.__omniplayCanEdit)return;localStorage.setItem(KEY,JSON.stringify(state.categories));
 $('#cloudStatus').textContent='☁️ 儲存中…';
 clearTimeout(timer);
 timer=setTimeout(saveNow,400)}function saveNow(reportFailure=false){if(!window.__omniplayCanEdit)return Promise.resolve();if(!cloud)return Promise.resolve();clearTimeout(timer);
