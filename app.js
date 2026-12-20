@@ -703,8 +703,11 @@ if(s.exists()){Object.assign(state,s.data());loadedSignature=workspaceDataSignat
 else{try{state.categories=JSON.parse(localStorage.getItem(KEY)||'[]')}catch{}cloud=true;
 await saveNow()}state.customerGroups||=[];
 state.customers||=[];
+const startupChanges=()=>JSON.stringify([state.opListSeeded,state.customerOptionVersion,state.categories.map(c=>[c.id,c.platformVisible,(c.pages||[]).map(p=>p.id)]),state.customerGroups.map(g=>[g.id,g.permissionDefaultsVersion,[...new Set(g.allowedPages||[])].sort()])]);
+const startupBefore=startupChanges();
+let assetsMigrated=false;
 if(window.__omniplayCanEdit)for(const category of state.categories||[])if(category.platformVisible===undefined&&[category.name,category.displayName].some(name=>String(name||'').trim()==='操作手冊'))category.platformVisible=false;
-if(window.__omniplaySession?.superAdmin){migrateGameAssetPages();ensureCustomerOpPage(state);ensureGameInformationPage(state);initializeGroupPermissions();}
+if(window.__omniplaySession?.superAdmin){assetsMigrated=migrateGameAssetPages();ensureCustomerOpPage(state);ensureGameInformationPage(state);initializeGroupPermissions();}
 if(state.customerOptionVersion!==CUSTOMER_OPTION_VERSION){state.customerTypeOptions=[...DEFAULT_CUSTOMER_TYPES];state.customerProgressOptions=[...DEFAULT_CUSTOMER_PROGRESS];state.customerCommAppOptions=[...DEFAULT_COMM_APPS];state.customerOptionVersion=CUSTOMER_OPTION_VERSION}
 state.customerTypeOptions||=[...DEFAULT_CUSTOMER_TYPES];
 state.customerProgressOptions||=[...DEFAULT_CUSTOMER_PROGRESS];
@@ -720,7 +723,10 @@ if(initialCategory){state.activeCategoryId=initialCategory.id;const visiblePages
 if(isCustomerPortal()){const entries=customerNavigationPages();if(!entries.some(entry=>entry.page?.id===state.activePageId)){const first=entries.find(entry=>entry.page);if(first){state.activeCategoryId=first.category.id;state.activePageId=first.page.id}}}
 cloud=true;
 // Existing workspaces synchronize on changes or explicit admin sync, not every new tab.
-if(loadedSignature!==null&&loadedSignature!==workspaceDataSignature())save();
+if(loadedSignature!==null&&loadedSignature!==workspaceDataSignature()){
+ if(assetsMigrated||startupChanges()!==startupBefore)save();
+ else savedWorkspaceSignature=workspaceDataSignature();
+}
 if(!$('#cloudStatus').textContent.startsWith('⚠️'))$('#cloudStatus').textContent='☁️ Firestore 雲端資料'}catch(e){console.error(e);
 $('#cloudStatus').textContent='⚠️ '+firebaseError(e);$('#emptyState').classList.remove('hidden');$('#emptyState').innerHTML='<div><h2>工作區載入失敗</h2><p>'+esc(e.message||'雲端連線異常')+'</p><button class="primary" data-retry-workspace>重新載入</button></div>';$('#emptyState [data-retry-workspace]').onclick=()=>location.reload();return}renderNav();
 if(savedView?.mode==='customers')renderCustomers();else renderPage();watchCustomerPermissions();installReleaseNotifications({db,state,openNotificationGame});if(!isCustomerPortal()){installGameSourceUpdates({db,openGame:openSourceUpdateGame});installMobilePreview();}}
