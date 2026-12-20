@@ -501,7 +501,7 @@ async function openNotificationGame(gameId){
 }
 function isAdminWorkspaceView(){if(window.__omniplaySession)return !!window.__omniplayCanEdit;const params=new URLSearchParams(location.search);if(params.get('view')==='customer'||params.has('customer'))return false;try{if(localStorage.getItem('omniplay-customer-session')||sessionStorage.getItem('omniplay-customer-session'))return false}catch{}return true}
 function isSupportGroup(group){return String(group?.name||'').trim().toLowerCase()==='omniplay support'}
-function isInternalGroup(group){return['OMNIPLAY','OMNIPLAY Support'].includes(String(group?.name||'').trim())}
+function isInternalGroup(group){return['OMNIPLAY Support'].includes(String(group?.name||'').trim())}
 function canAccessPlatformList(){
  const session=window.__omniplaySession;
  if(session?.superAdmin)return true;
@@ -582,8 +582,7 @@ function watchCustomerPermissions(){
  },error=>{$('#cloudStatus').textContent='⚠️ 權限即時更新失敗：'+firebaseError(error)});
 }
 function workspaceRead(promise){return new Promise((resolve,reject)=>{const timer=setTimeout(()=>reject(new Error('雲端工作區讀取逾時')),15000);promise.then(value=>{clearTimeout(timer);resolve(value)},error=>{clearTimeout(timer);reject(error)})})}
-// Keep the public Game List distinct from the privileged OMNIPLAY staff group.
-const opListName='OMNIPLAY (GAME LIST)';
+const opListName='OMNIPLAY';
 const opListKey=name=>String(name||'').toLowerCase().replace(/\s+/g,'');
 const opListPlatforms=new Set([
  'Lakiwin (OCMS)','S5','Filbet','Digitalwin','Okada','Solaire','Casino Filipino','Casino Filipino Online',
@@ -591,21 +590,25 @@ const opListPlatforms=new Set([
  'Funalomax','789Bingo','789Play','Endless Motion','Megaperya','Sayaking','JLCS','123Go'
 ].map(opListKey));
 function seedOpList(){
- if(state.opListSeeded===2||!window.__omniplaySession?.superAdmin||!window.__omniplayCanEdit)return;
- let group=state.customerGroups.find(g=>opListKey(g.name)===opListKey(opListName));
- if(!group){
+ if(state.opListSeeded===3||!window.__omniplaySession?.superAdmin||!window.__omniplayCanEdit)return;
+ const groups=state.customerGroups;
+ let group=groups.find(g=>g.name.trim()===opListName);
+ const temporary=groups.find(g=>g.name.trim()==='OMNIPLAY (GAME LIST)');
+ if(!group&&temporary){
+  group=temporary;
+  group.name=opListName;
+ }else if(!group){
   group=newCustomerGroup(opListName);
-  state.customerGroups.push(group);
+  groups.push(group);
  }
- const staffIds=new Set(state.customerGroups.filter(g=>g.name?.trim()==='OMNIPLAY').map(g=>g.id));
  for(const row of state.customers){
-  if(opListPlatforms.has(opListKey(row.name))&&(!row.groupId||staffIds.has(row.groupId)))row.groupId=group.id;
+  if((temporary&&row.groupId===temporary.id)||(!row.groupId&&opListPlatforms.has(opListKey(row.name))))row.groupId=group.id;
  }
- state.opListSeeded=2;
-}
-function directoryGroupLabel(g){
- if(opListKey(g.name)===opListKey(opListName))return 'OMNIPLAY';
- return g.name.trim()==='OMNIPLAY'?'OMNIPLAY（內部）':g.name;
+ // Never discard a group with member accounts.
+ if(temporary&&temporary!==group&&!temporary.members?.length&&state.opListSeeded){
+  state.customerGroups=groups.filter(g=>g!==temporary);
+ }
+ state.opListSeeded=3;
 }
 async function load(){const savedView=readSavedView();let loadedSignature=null;try{const s=await workspaceRead(getDoc(ref));
 if(s.exists()){Object.assign(state,s.data());loadedSignature=workspaceDataSignature();savedWorkspaceSignature=loadedSignature;renderNav()}
@@ -633,7 +636,7 @@ const initialCategory=state.categories.find(category=>category.id===state.active
 if(initialCategory){state.activeCategoryId=initialCategory.id;const visiblePages=(initialCategory.pages||[]).filter(page=>!isLegacyGameAssetPage(initialCategory,page));if(!visiblePages.some(page=>page.id===state.activePageId))state.activePageId=visiblePages[0]?.id||null}
 if(isCustomerPortal()){const entries=customerNavigationPages();if(!entries.some(entry=>entry.page?.id===state.activePageId)){const first=entries.find(entry=>entry.page);if(first){state.activeCategoryId=first.category.id;state.activePageId=first.page.id}}}
 cloud=true;
-if(window.__omniplayCanEdit&&sessionStorage.getItem('omniplay-shared-manual-sync')!=='20261026-1'){syncMembersAndViews(db).then(()=>sessionStorage.setItem('omniplay-shared-manual-sync','20261026-1')).catch(error=>{$('#cloudStatus').textContent='⚠️ '+firebaseError(error)});}
+if(loadedSignature===workspaceDataSignature()&&window.__omniplayCanEdit&&sessionStorage.getItem('omniplay-customer-view-v3')!=='20261026-1'){syncMembersAndViews(db).then(()=>sessionStorage.setItem('omniplay-customer-view-v3','20261026-1')).catch(error=>{$('#cloudStatus').textContent='⚠️ '+firebaseError(error)});}
 if(loadedSignature!==null&&loadedSignature!==workspaceDataSignature())save();
 if(!$('#cloudStatus').textContent.startsWith('⚠️'))$('#cloudStatus').textContent='☁️ Firestore 雲端資料'}catch(e){console.error(e);
 $('#cloudStatus').textContent='⚠️ '+firebaseError(e);$('#emptyState').classList.remove('hidden');$('#emptyState').innerHTML='<div><h2>工作區載入失敗</h2><p>'+esc(e.message||'雲端連線異常')+'</p><button class="primary" data-retry-workspace>重新載入</button></div>';$('#emptyState [data-retry-workspace]').onclick=()=>location.reload();return}renderNav();
@@ -657,7 +660,7 @@ const CUSTOMER_SECTIONS=[
  {en:'Marketing Resources',zh:'行銷資源',icon:'📣',match:p=>/marketing resources?|行銷資源/i.test(p.name||'')}
 ];
 let customerLanguage='zh';try{customerLanguage=localStorage.getItem('omniplay-customer-language')==='en'?'en':'zh'}catch{}
-function isCustomerPortal(){const session=window.__omniplaySession;if(!session||session.superAdmin)return false;const group=state.customerGroups.find(g=>g.id===session.groupId);return !['OMNIPLAY','OMNIPLAY Support'].includes(String(group?.name||session.groupName||'').trim())}
+function isCustomerPortal(){const session=window.__omniplaySession;if(!session||session.superAdmin)return false;const group=state.customerGroups.find(g=>g.id===session.groupId);return !['OMNIPLAY Support'].includes(String(group?.name||session.groupName||'').trim())}
 function customerSectionLabel(section){return customerLanguage==='en'?section.en:section.zh}
 function customerResourceSection(page){
  if(page.customerOpGame||page.id==='page_op_game_customer')return 'Game List';
@@ -689,7 +692,7 @@ function syncResourceNavigation(show=resourceAreaOpen){resourceAreaOpen=show;$('
 function openPlatformView(){const entries=customerSectionPages(),entry=entries.find(item=>item.page?.id===lastResourcePageId)||entries.find(item=>item.page);if(entry){state.activeCategoryId=entry.category.id;state.activePageId=entry.page.id;renderNav();renderPage();return}renderNav();syncResourceNavigation(true);dispose();$('.topbar').classList.remove('hidden');$('#emptyState').classList.add('hidden');$('#workspace').className='workspace';$('#breadcrumb').textContent='平台視角';$('#pageTitle').textContent='平台資源';$('#workspace').innerHTML='<div class="notice">請選擇上方的資源類型開始管理。</div>';}
 
 function approvalPreviewPlatformIds(){const platforms=(state.customers||[]).filter(platform=>platform.groupId===resourcePreviewGroup);return resourcePreviewPlatform?platforms.filter(platform=>platform.id===resourcePreviewPlatform).map(platform=>platform.id):platforms.map(platform=>platform.id)}
-function canManageResources(){return !!window.__omniplayCanEdit && (!!window.__omniplaySession?.superAdmin || ['OMNIPLAY','OMNIPLAY Support'].includes(String(state.customerGroups.find(g=>g.id===window.__omniplaySession?.groupId)?.name||window.__omniplaySession?.groupName||'').trim()))}
+function canManageResources(){return !!window.__omniplayCanEdit && (!!window.__omniplaySession?.superAdmin || ['OMNIPLAY Support'].includes(String(state.customerGroups.find(g=>g.id===window.__omniplaySession?.groupId)?.name||window.__omniplaySession?.groupName||'').trim()))}
 function renderCustomerNav(internal=false){let root=$('#categoryList');if(internal){root=document.createElement('div');root.className='resource-navigation';root.id='resourceNavigation';$('.sidebar').append(root)}else{root.innerHTML='';document.documentElement.classList.add('customer-portal')}
  for(const {section,category,page:p} of customerSectionPages()){if(!internal&&!p)continue;const wrapper=document.createElement('div');wrapper.className='resource-entry';const button=document.createElement('button');button.type='button';button.className='customer-section'+(p?.id===state.activePageId?' active':'');button.textContent=section.icon+' '+customerSectionLabel(section);button.disabled=!p&&!internal;button.title=p?'':(internal?'建立此頁面':'此群組尚未開放');button.onclick=()=>{if(!p){if(!canManageResources())return;let target=category;if(!target){target={id:uid('cat'),name:'OMNIPLAY遊戲_客戶參考文件',pages:[]};state.categories.push(target)}if(section.en==='Game List'){ensureCustomerOpPage(state);const gameList=state.categories.flatMap(category=>category.pages||[]).find(page=>page.customerOpGame);if(!gameList){alert('請先建立內部 OP GAME 遊戲資料頁面');return}state.activeCategoryId=state.categories.find(category=>category.pages?.includes(gameList)).id;state.activePageId=gameList.id;save();renderNav();renderPage();return}const created={id:uid('page'),name:section.en,resourceSection:section.en,type:'files',files:[],folders:[]};target.pages.push(created);state.activeCategoryId=target.id;state.activePageId=created.id;if(window.__omniplaySession?.superAdmin)initializeGroupPermissions();save()}else{state.activeCategoryId=category.id;state.activePageId=p.id}renderNav();renderPage()};wrapper.append(button);root.append(wrapper)}
  if(!internal){const shortcuts=document.createElement('nav');shortcuts.id='sharedCategoryShortcuts';shortcuts.className='shared-category-shortcuts';shortcuts.setAttribute('aria-label','Shared categories');for(const category of customerExtraCategories()){const group=document.createElement('details');group.className='platform-custom-category';group.open=false;const summary=document.createElement('summary');summary.textContent='📁 '+(category.displayName||category.name);const pages=document.createElement('div');for(const page of category.pages){const button=document.createElement('button');button.type='button';button.className=page.id===state.activePageId?'active':'';button.textContent=icon(page.type)+' '+(page.displayName||page.name);button.onclick=()=>{state.activeCategoryId=category.id;state.activePageId=page.id;renderNav();renderPage();};pages.append(button);}group.append(summary,pages);shortcuts.append(group);group.addEventListener('toggle',()=>{if(!group.open)return;shortcuts.querySelectorAll('details[open]').forEach(other=>{if(other!==group)other.open=false;});const bounds=summary.getBoundingClientRect();pages.style.top=(bounds.bottom+6)+'px';pages.style.left=Math.max(12,Math.min(bounds.left,innerWidth-312))+'px';});}if(shortcuts.childElementCount)$('.sidebar>.brand').after(shortcuts);}
@@ -866,7 +869,7 @@ w.classList.remove('hidden');
 $('#breadcrumb').textContent='系統管理';
 $('#pageTitle').textContent='所有平台列表';
 $('#addPageBtn').disabled=true;
-const groups=state.customerGroups.map(g=>({...g,name:directoryGroupLabel(g)})),customers=state.customers;
+const groups=state.customerGroups,customers=state.customers;
 const directory=()=>platformDirectoryGroups(customers,groups,'platform');
 w.innerHTML=`<style>
 .platform-list-workspace .platform-directory{background:#fff;border:1px solid #e4eaf3;border-radius:12px;overflow:hidden}
@@ -1057,7 +1060,7 @@ $('#customerSubmitBtn').textContent=customer?'儲存變更':'建立平台';
 fillCustomerOptionSelect('#customerType',state.customerTypeOptions,true);
 fillCustomerOptionSelect('#customerProgress',state.customerProgressOptions,true);
 const sel=$('#customerGroup');
-sel.innerHTML='<option value="">未設定</option>'+state.customerGroups.map(g=>`<option value="${g.id}" ${g.id===groupId?'selected':''}>${esc(directoryGroupLabel(g))}</option>`).join('');
+sel.innerHTML='<option value="">未設定</option>'+state.customerGroups.map(g=>`<option value="${g.id}" ${g.id===groupId?'selected':''}>${esc(g.name)}</option>`).join('');
 if(customer){$('#customerName').value=customer.name||'';$('#customerDomain').value=customer.domain||customer.username||'';$('#customerType').value=customer.customerType||'';$('#customerProgress').value=customer.progress||'';$('#customerLaunchDate').value=/^\d{4}-\d{2}-\d{2}$/.test(customer.launchDate||'')?customer.launchDate:'';$('#customerNotes').value=customer.notes||'';sel.value=customer.groupId||''}
 const launchDate=$('#customerLaunchDate');
 launchDate.onclick=()=>launchDate.showPicker?.();
@@ -1246,7 +1249,7 @@ renderCustomers()};
 $('#addManagedGroup').onclick=()=>{if(!canManageGroupCategories())return;const name=prompt('新增群組分類名稱：')?.trim();if(!name)return;if(state.customerGroups.some(g=>g.name===name)){alert('已有相同名稱的群組');return}if(!window.__omniplaySession.superAdmin)return changeGroupCategory('create',null,name);state.customerGroups.push(newCustomerGroup(name));save();openGroupManager()};
 document.querySelectorAll('.add-option').forEach(b=>b.onclick=()=>{const target=b.dataset.target,isType=target==='customerType',isCommApp=target==='customerCommApp',isGroup=target==='customerGroup',label=isType?'客戶類型':isCommApp?'通訊 APP':isGroup?'Game List 權限群組':'對接進度',value=prompt(`新增${label}選項：`)?.trim();
 if(!value)return;
-if(isGroup){let group=state.customerGroups.find(g=>g.name===value);if(!group){group=newCustomerGroup(value);state.customerGroups.push(group)}const sel=$('#customerGroup');sel.innerHTML=state.customerGroups.map(g=>`<option value="${g.id}">${esc(directoryGroupLabel(g))}</option>`).join('');sel.value=group.id}else{const items=isType?state.customerTypeOptions:isCommApp?state.customerCommAppOptions:state.customerProgressOptions;if(!items.includes(value))items.push(value);fillCustomerOptionSelect(`#${target}`,items);$(`#${target}`).value=value}
+if(isGroup){let group=state.customerGroups.find(g=>g.name===value);if(!group){group=newCustomerGroup(value);state.customerGroups.push(group)}const sel=$('#customerGroup');sel.innerHTML=state.customerGroups.map(g=>`<option value="${g.id}">${esc(g.name)}</option>`).join('');sel.value=group.id}else{const items=isType?state.customerTypeOptions:isCommApp?state.customerCommAppOptions:state.customerProgressOptions;if(!items.includes(value))items.push(value);fillCustomerOptionSelect(`#${target}`,items);$(`#${target}`).value=value}
 save()});
 $('#customerForm').onsubmit=e=>{e.preventDefault();
 const name=$('#customerName').value.trim(),sel=$('#customerGroup'),groupId=sel.value;
