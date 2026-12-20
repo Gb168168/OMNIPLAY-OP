@@ -582,6 +582,30 @@ function watchCustomerPermissions(){
  },error=>{$('#cloudStatus').textContent='⚠️ 權限即時更新失敗：'+firebaseError(error)});
 }
 function workspaceRead(promise){return new Promise((resolve,reject)=>{const timer=setTimeout(()=>reject(new Error('雲端工作區讀取逾時')),15000);promise.then(value=>{clearTimeout(timer);resolve(value)},error=>{clearTimeout(timer);reject(error)})})}
+// Keep the public Game List distinct from the privileged OMNIPLAY staff group.
+const opListName='OMNIPLAY (GAME LIST)';
+const opListKey=name=>String(name||'').toLowerCase().replace(/\s+/g,'');
+const opListPlatforms=new Set([
+ 'Lakiwin (OCMS)','S5','Filbet','Digitalwin','Okada','Solaire','Casino Filipino','Casino Filipino Online',
+ 'Newport','Newport (Playtech)','DF','Pin77','LuckyWorld','IGO-NP','H&H','Juan365','Arena Plus',
+ 'Funalomax','789Bingo','789Play','Endless Motion','Megaperya','Sayaking','JLCS','123Go'
+].map(opListKey));
+function seedOpList(){
+ if(state.opListSeeded||!window.__omniplaySession?.superAdmin||!window.__omniplayCanEdit)return;
+ let group=state.customerGroups.find(g=>opListKey(g.name)===opListKey(opListName));
+ if(!group){
+  group=newCustomerGroup(opListName);
+  state.customerGroups.push(group);
+ }
+ for(const row of state.customers){
+  if(!row.groupId&&opListPlatforms.has(opListKey(row.name)))row.groupId=group.id;
+ }
+ state.opListSeeded=true;
+}
+function directoryGroupLabel(g){
+ if(opListKey(g.name)===opListKey(opListName))return 'OMNIPLAY';
+ return g.name.trim()==='OMNIPLAY'?'OMNIPLAY（內部）':g.name;
+}
 async function load(){const savedView=readSavedView();let loadedSignature=null;try{const s=await workspaceRead(getDoc(ref));
 if(s.exists()){Object.assign(state,s.data());loadedSignature=workspaceDataSignature();savedWorkspaceSignature=loadedSignature;renderNav()}
 else{try{state.categories=JSON.parse(localStorage.getItem(KEY)||'[]')}catch{}cloud=true;
@@ -600,6 +624,7 @@ state.customers.forEach(customer=>{const name=String(customer.name||'').replace(
 IMPORTED_PLATFORMS.forEach(([name,domain,customerType,progress,launchDate,notes])=>{const key=name.trim().toLowerCase()+'|'+domain.trim().toLowerCase();let found=existingByPlatform.get(key);if(found){const data={name,domain,customerType,progress,launchDate,notes};Object.entries(data).forEach(([field,value])=>{if(value&&found[field]!==value)found[field]=value})}else{found={id:uid('usr'),name,domain,customerType,progress,launchDate,notes,commApp:'',groupId:''};state.customers.push(found)}existingByPlatform.set(key,found)});
 state.platformImportVersion=PLATFORM_IMPORT_VERSION;
 }
+if(loadedSignature!==null)seedOpList();
 state.customerGroups.forEach(g=>{g.allowedPages||=[];
 g.pageOrder||=[]});
 if(savedView?.categoryId){const savedCategory=state.categories.find(category=>category.id===savedView.categoryId),savedPage=savedCategory?.pages?.find(page=>page.id===savedView.pageId);if(savedCategory){state.activeCategoryId=savedCategory.id;state.activePageId=savedPage?.id||savedCategory.pages?.[0]?.id||null}}
@@ -612,7 +637,7 @@ if(loadedSignature!==null&&loadedSignature!==workspaceDataSignature())save();
 if(!$('#cloudStatus').textContent.startsWith('⚠️'))$('#cloudStatus').textContent='☁️ Firestore 雲端資料'}catch(e){console.error(e);
 $('#cloudStatus').textContent='⚠️ '+firebaseError(e);$('#emptyState').classList.remove('hidden');$('#emptyState').innerHTML='<div><h2>工作區載入失敗</h2><p>'+esc(e.message||'雲端連線異常')+'</p><button class="primary" data-retry-workspace>重新載入</button></div>';$('#emptyState [data-retry-workspace]').onclick=()=>location.reload();return}renderNav();
 if(savedView?.mode==='customers')renderCustomers();else renderPage();watchCustomerPermissions();installReleaseNotifications({db,state,openNotificationGame});if(!isCustomerPortal()){installGameSourceUpdates({db,openGame:openSourceUpdateGame});installMobilePreview();}}
-function payload(){const categories=(state.categories||[]).map(category=>({...category,pages:(category.pages||[]).map(page=>{if(page.type!=='sheet')return page;const{snapshot,...metadata}=page;return metadata})}));return{categories,customerGroups:state.customerGroups,customers:state.customers,customerTypeOptions:state.customerTypeOptions,customerProgressOptions:state.customerProgressOptions,customerCommAppOptions:state.customerCommAppOptions,customerOptionVersion:state.customerOptionVersion,platformImportVersion:state.platformImportVersion,updatedAt:new Date().toISOString()}}function save(){if(!window.__omniplayCanEdit)return;localStorage.setItem(KEY,JSON.stringify(state.categories));
+function payload(){const categories=(state.categories||[]).map(category=>({...category,pages:(category.pages||[]).map(page=>{if(page.type!=='sheet')return page;const{snapshot,...metadata}=page;return metadata})}));return{...(state.opListSeeded?{opListSeeded:true}:{}),categories,customerGroups:state.customerGroups,customers:state.customers,customerTypeOptions:state.customerTypeOptions,customerProgressOptions:state.customerProgressOptions,customerCommAppOptions:state.customerCommAppOptions,customerOptionVersion:state.customerOptionVersion,platformImportVersion:state.platformImportVersion,updatedAt:new Date().toISOString()}}function save(){if(!window.__omniplayCanEdit)return;localStorage.setItem(KEY,JSON.stringify(state.categories));
 $('#cloudStatus').textContent='☁️ 儲存中…';
 clearTimeout(timer);
 timer=setTimeout(saveNow,400)}function saveNow(reportFailure=false){if(!window.__omniplayCanEdit)return Promise.resolve();if(!cloud)return Promise.resolve();clearTimeout(timer);
@@ -840,7 +865,7 @@ w.classList.remove('hidden');
 $('#breadcrumb').textContent='系統管理';
 $('#pageTitle').textContent='所有平台列表';
 $('#addPageBtn').disabled=true;
-const groups=state.customerGroups,customers=state.customers;
+const groups=state.customerGroups.map(g=>({...g,name:directoryGroupLabel(g)})),customers=state.customers;
 const directory=()=>platformDirectoryGroups(customers,groups,'platform');
 w.innerHTML=`<style>
 .platform-list-workspace .platform-directory{background:#fff;border:1px solid #e4eaf3;border-radius:12px;overflow:hidden}
@@ -1031,7 +1056,7 @@ $('#customerSubmitBtn').textContent=customer?'儲存變更':'建立平台';
 fillCustomerOptionSelect('#customerType',state.customerTypeOptions,true);
 fillCustomerOptionSelect('#customerProgress',state.customerProgressOptions,true);
 const sel=$('#customerGroup');
-sel.innerHTML='<option value="">未設定</option>'+state.customerGroups.map(g=>`<option value="${g.id}" ${g.id===groupId?'selected':''}>${esc(g.name)}</option>`).join('');
+sel.innerHTML='<option value="">未設定</option>'+state.customerGroups.map(g=>`<option value="${g.id}" ${g.id===groupId?'selected':''}>${esc(directoryGroupLabel(g))}</option>`).join('');
 if(customer){$('#customerName').value=customer.name||'';$('#customerDomain').value=customer.domain||customer.username||'';$('#customerType').value=customer.customerType||'';$('#customerProgress').value=customer.progress||'';$('#customerLaunchDate').value=/^\d{4}-\d{2}-\d{2}$/.test(customer.launchDate||'')?customer.launchDate:'';$('#customerNotes').value=customer.notes||'';sel.value=customer.groupId||''}
 const launchDate=$('#customerLaunchDate');
 launchDate.onclick=()=>launchDate.showPicker?.();
@@ -1220,7 +1245,7 @@ renderCustomers()};
 $('#addManagedGroup').onclick=()=>{if(!canManageGroupCategories())return;const name=prompt('新增群組分類名稱：')?.trim();if(!name)return;if(state.customerGroups.some(g=>g.name===name)){alert('已有相同名稱的群組');return}if(!window.__omniplaySession.superAdmin)return changeGroupCategory('create',null,name);state.customerGroups.push(newCustomerGroup(name));save();openGroupManager()};
 document.querySelectorAll('.add-option').forEach(b=>b.onclick=()=>{const target=b.dataset.target,isType=target==='customerType',isCommApp=target==='customerCommApp',isGroup=target==='customerGroup',label=isType?'客戶類型':isCommApp?'通訊 APP':isGroup?'Game List 權限群組':'對接進度',value=prompt(`新增${label}選項：`)?.trim();
 if(!value)return;
-if(isGroup){let group=state.customerGroups.find(g=>g.name===value);if(!group){group=newCustomerGroup(value);state.customerGroups.push(group)}const sel=$('#customerGroup');sel.innerHTML=state.customerGroups.map(g=>`<option value="${g.id}">${esc(g.name)}</option>`).join('');sel.value=group.id}else{const items=isType?state.customerTypeOptions:isCommApp?state.customerCommAppOptions:state.customerProgressOptions;if(!items.includes(value))items.push(value);fillCustomerOptionSelect(`#${target}`,items);$(`#${target}`).value=value}
+if(isGroup){let group=state.customerGroups.find(g=>g.name===value);if(!group){group=newCustomerGroup(value);state.customerGroups.push(group)}const sel=$('#customerGroup');sel.innerHTML=state.customerGroups.map(g=>`<option value="${g.id}">${esc(directoryGroupLabel(g))}</option>`).join('');sel.value=group.id}else{const items=isType?state.customerTypeOptions:isCommApp?state.customerCommAppOptions:state.customerProgressOptions;if(!items.includes(value))items.push(value);fillCustomerOptionSelect(`#${target}`,items);$(`#${target}`).value=value}
 save()});
 $('#customerForm').onsubmit=e=>{e.preventDefault();
 const name=$('#customerName').value.trim(),sel=$('#customerGroup'),groupId=sel.value;
