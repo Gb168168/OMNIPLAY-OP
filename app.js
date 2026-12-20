@@ -934,6 +934,16 @@ window.makeAuditClassifier = (profiles = new Map()) => {
   || accounts.get(normalize(row.username)) || row.groupName || '未分平台';
 };
 
+function labelPlatformCard(row){
+ const en=customerLanguage==='en';
+ const labels=en?['Platform','Domain','Game List','Type','Progress','Launch date','Notes']:['平台名稱','客戶域名','GAME LIST','客戶類型','對接進度','上線日期','備註'];
+ const fields=row.cells.length===5?[0,1,2,6]:[0,1,2,3,4,5,6];
+ fields.forEach((field,index)=>{
+  const cell=row.cells[index];
+  if(field!==0)cell.dataset.fieldLabel=labels[field];
+  if(field===6&&cell.textContent.trim()==='—')cell.dataset.mobileEmpty='';
+ });
+}
 function gameCustomerBlocks(children){
  const buckets=new Map();
  for(const row of children){
@@ -1057,7 +1067,7 @@ sections.forEach(({children,ungrouped,parentName,relation})=>{
    if(expandedLines.has(key))expandedLines.delete(key);else expandedLines.add(key);
    update();filterPlatformRows();
   };
-  update();rows.append(summary);
+  update();labelPlatformCard(summary);rows.append(summary);
  }
  lines.forEach(u=>{
  const group=groups.find(g=>g.id===u.groupId);
@@ -1073,7 +1083,7 @@ sections.forEach(({children,ungrouped,parentName,relation})=>{
  if(ungrouped)tr.querySelector('.platform-create-category').onclick=()=>openPlatformDirectoryEditor([u],u.name||'新分類');
  tr.querySelector('.platform-edit').onclick=()=>openCustomerDialog(u.groupId,u);
  tr.querySelector('.customer-delete').onclick=()=>{if(!confirm(`確定刪除平台「${u.name}」？`))return;state.customers=state.customers.filter(customer=>customer.id!==u.id);save();renderCustomers()};
- rows.append(tr);
+ labelPlatformCard(tr);rows.append(tr);
  });
  }
 });
