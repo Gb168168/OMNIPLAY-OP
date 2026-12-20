@@ -26,10 +26,10 @@ function showIdleWarning(button,remaining,setTabPrefix){
   const time=String(Math.floor(seconds/60)).padStart(2,'0')+':'+String(seconds%60).padStart(2,'0');
   const en=document.documentElement.lang==='en';
   button.textContent=en?'Logout in '+time+' · Stay signed in':time+' 後自動登出 · 繼續使用';
-  const urgent=seconds<=60;
+  const urgent=seconds<=60,early=remaining>IDLE_WARNING_MS;
   button.style.cssText='position:fixed;z-index:9000;white-space:nowrap;font:600 13px/20px system-ui;font-variant-numeric:tabular-nums;padding:3px 10px;min-height:0;height:28px;border-radius:7px;cursor:pointer;border:1px solid currentColor;right:12px;bottom:12px;'+
-    (urgent?'background:#fff1f2;color:#b91c1c':'background:#fffbeb;color:#92400e');
-  setTabPrefix((urgent?'🔴 ':'🟠 ')+time+(en?' to logout · ':' 後登出 · '));
+    (early?'background:#f1f5f9;color:#475569':urgent?'background:#fff1f2;color:#b91c1c':'background:#fffbeb;color:#92400e');
+  setTabPrefix((early?'':urgent?'🔴 ':'🟠 ')+time+(en?' to logout · ':' 後登出 · '));
   if(!button.isConnected)document.body.append(button);
   const bar=document.querySelector('.session-controls')?.getBoundingClientRect();
   if(!bar||bar.top<0||bar.bottom>innerHeight)return;
@@ -77,9 +77,8 @@ function trackSessionActivity(session) {
     clearTimeout(timer);
     const remaining=IDLE_TIMEOUT_MS-(Date.now()-Math.max(latestActivity,sharedActivity));
     if(remaining>0){
-      if(remaining>IDLE_WARNING_MS)clearWarning();
-      else showIdleWarning(warning,remaining,setTabPrefix);
-      timer=setTimeout(checkIdle,remaining>IDLE_WARNING_MS?remaining-IDLE_WARNING_MS:Math.min(1000,remaining));
+      showIdleWarning(warning,remaining,setTabPrefix);
+      timer=setTimeout(checkIdle,Math.min(1000,remaining));
       return false;
     }
     clearWarning();
@@ -87,9 +86,11 @@ function trackSessionActivity(session) {
     return true;
   };
   const recordActivity=event=>{
-    if(!event.isTrusted||logoutPromise||checkIdle())return;
+    if(!event.isTrusted||logoutPromise)return;
+    if(Date.now()-latestActivity>=IDLE_TIMEOUT_MS&&checkIdle())return;
+    const elapsed=Date.now()-latestActivity;
     latestActivity=Date.now();
-    checkIdle();
+    if(elapsed>=1000||latestActivity-lastStored>=1000)checkIdle();
     if(latestActivity-lastStored>=1000){
       localStorage.setItem(storageKey,String(latestActivity));
       lastStored=latestActivity;
