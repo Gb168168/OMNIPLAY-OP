@@ -295,7 +295,7 @@ async function resolveSession(user){
  if(user.uid===BOOTSTRAP_UID&&ownerUid!==BOOTSTRAP_UID)return null;
  if(profileResult.status==='rejected')throw profileResult.reason;
  if(profileResult.value?.exists())profile=profileResult.value.data();
- if(profile?.enabled&&user.uid!==ownerUid&&!(config?.credentialsMigrated&&['OMNIPLAY','OMNIPLAY Support'].includes(String(profile.groupName||'').trim()))){const snap=await getDoc(doc(db,'omniplay-group-views',profile.groupId));if(snap.exists())view=snap.data();}
+ if(profile?.enabled&&user.uid!==ownerUid&&!(config?.credentialsMigrated&&['OMNIPLAY Support'].includes(String(profile.groupName||'').trim()))){const snap=await getDoc(doc(db,'omniplay-group-views',profile.groupId));if(snap.exists())view=snap.data();}
  const session=accessSession(user,config,profile,view);
  if(session){const previous=readSession();session.loginAt=previous?.authUid===user.uid?previous.loginAt:new Date().toISOString();session.auditSessionId=previous?.authUid===user.uid?previous.auditSessionId:undefined;}
  return session;
