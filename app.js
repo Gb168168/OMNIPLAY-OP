@@ -1,4 +1,4 @@
-import {orderSections,openDirectorySort} from './platform-directory-sort.js?v=ungroup-1';
+import {orderSections,orderGameSections,openDirectorySort} from './platform-directory-sort.js?v=game-order-1';
 import { mountSupportRoleField } from './member-role-preview.js?v=columns-1';
 import {installMobilePreview} from './mobile-preview.js?v=20261027-mobile-preview-1';
 import {installGameSourceUpdates} from './game-source-updates.js?v=20261027-review-actions-1';
@@ -823,7 +823,7 @@ function platformDirectoryGroups(customers, accessGroups=state.customerGroups, v
   const names=new Map(accessGroups.map(g=>[g.id,g.name]));
   collect(row=>names.has(row.groupId)?row.groupId:null,(_,id)=>names.get(id),'GAME LIST 權限',1);
   if(available.size)sections.push({children:[...available],parentName:"未設定",relation:"GAME LIST 權限"});
-  return sections.sort((a,b)=>a.parentName.localeCompare(b.parentName,'zh-Hant',{numeric:true}));
+  return orderGameSections(sections);
  }
  collect(row=>row.directoryGroupId,row=>row.directoryGroupName||row.name,'自訂群組',1);
  const normalize=value=>String(value||'').trim().toLowerCase();
@@ -905,7 +905,7 @@ w.innerHTML=`<style>
 .platform-list-workspace .platform-directory .platform-group-pill{display:inline-block;padding:3px 8px;background:#edf3fd;border-radius:6px;color:#315f9c;font-size:12px}
 .platform-list-workspace .platform-directory .platform-muted{color:#a0aabb}
 .platform-list-workspace .platform-directory .platform-notes{white-space:pre-wrap;overflow-wrap:anywhere;max-width:none;line-height:1.5}
-</style><div class="customer-hero"><div><div class="eyebrow">PLATFORM DIRECTORY</div><h2>所有平台列表</h2><p>${view==="game"?"依現有 GAME LIST 權限列出適用平台及域名。":"保留自訂分類，其餘依平台名稱、客戶域名分組。"}</p></div><div class="customer-tools">${view==="platform"&&window.__omniplayCanEdit?'<button class="secondary" id="directorySortBtn">'+(customerLanguage==='en'?'Arrange Groups':'編輯順序')+'</button>':''}${canManageGroupCategories()?'<button type="button" class="secondary" id="groupManagerBtn">'+(customerLanguage==='en'?'Group Categories':'群組分類管理')+'</button>':''}<button class="primary" id="newPlatform">＋ 新增平台</button></div></div><div class="directory-controls"><select id="directoryView" aria-label="檢視方式"><option value="platform">依平台</option><option value="game">依 GAME LIST</option></select><input type="search" id="platformDirectorySearch" aria-label="搜尋平台、域名或 GAME LIST 群組" placeholder="搜尋平台、域名或 GAME LIST 群組"><span id="directorySummary" role="status"></span></div><section class="platform-directory"><div class="platform-table-wrap"><table><thead><tr><th style="width:15%">平台名稱</th><th style="width:10%">客戶域名</th><th style="width:15%">所屬群組 / GAME LIST 權限</th><th style="width:10%">客戶類型</th><th style="width:12%">對接進度</th><th style="width:11%">上線日期</th><th style="width:14%">備註</th><th style="width:13%;text-align:right">操作</th></tr></thead><tbody id="platformRows"></tbody></table></div><div id="platformEmpty" class="empty-mini hidden"><strong>尚未建立平台</strong></div></section>`;
+</style><div class="customer-hero"><div><div class="eyebrow">PLATFORM DIRECTORY</div><h2>所有平台列表</h2><p>${view==="game"?"依現有 GAME LIST 權限列出適用平台及域名。":"保留自訂分類，其餘依平台名稱、客戶域名分組。"}</p></div><div class="customer-tools">${window.__omniplayCanEdit?'<button class="secondary" id="directorySortBtn">'+(customerLanguage==='en'?'Arrange Groups':'編輯順序')+'</button>':''}${canManageGroupCategories()?'<button type="button" class="secondary" id="groupManagerBtn">'+(customerLanguage==='en'?'Group Categories':'群組分類管理')+'</button>':''}<button class="primary" id="newPlatform">＋ 新增平台</button></div></div><div class="directory-controls"><select id="directoryView" aria-label="檢視方式"><option value="platform">依平台</option><option value="game">依 GAME LIST</option></select><input type="search" id="platformDirectorySearch" aria-label="搜尋平台、域名或 GAME LIST 群組" placeholder="搜尋平台、域名或 GAME LIST 群組"><span id="directorySummary" role="status"></span></div><section class="platform-directory"><div class="platform-table-wrap"><table><thead><tr><th style="width:15%">平台名稱</th><th style="width:10%">客戶域名</th><th style="width:15%">所屬群組 / GAME LIST 權限</th><th style="width:10%">客戶類型</th><th style="width:12%">對接進度</th><th style="width:11%">上線日期</th><th style="width:14%">備註</th><th style="width:13%;text-align:right">操作</th></tr></thead><tbody id="platformRows"></tbody></table></div><div id="platformEmpty" class="empty-mini hidden"><strong>尚未建立平台</strong></div></section>`;
 const rows=$('#platformRows');
 const search=$('#platformDirectorySearch');
 search.value=previousSearch;
@@ -973,7 +973,8 @@ function filterPlatformRows(){
 search.oninput=()=>{filterPlatformRows();$('.platform-table-wrap').scrollTop=0};
 filterPlatformRows();
 const sortButton=$('#directorySortBtn');
-if(sortButton)sortButton.onclick=()=>openDirectorySort(directory(),{
+if(sortButton)sortButton.onclick=()=>openDirectorySort(sections,{
+ game:view==='game',
  en:customerLanguage==='en',
  save:async changes=>{
   if(!cloud||!window.__omniplayCanEdit||!canAccessPlatformList())throw Error('Directory unavailable');
