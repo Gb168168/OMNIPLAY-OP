@@ -29,7 +29,7 @@ function showIdleWarning(button,remaining,setTabPrefix){
   const urgent=seconds<=60,early=remaining>IDLE_WARNING_MS;
   button.style.cssText='position:fixed;z-index:9000;white-space:nowrap;font:600 13px/20px system-ui;font-variant-numeric:tabular-nums;padding:3px 10px;min-height:0;height:28px;border-radius:7px;cursor:pointer;border:1px solid currentColor;right:12px;bottom:12px;'+
     (early?'background:#f1f5f9;color:#475569':urgent?'background:#fff1f2;color:#b91c1c':'background:#fffbeb;color:#92400e');
-  setTabPrefix((early?'':urgent?'🔴 ':'🟠 ')+time+(en?' to logout · ':' 後登出 · '));
+  setTabPrefix((early?'':'🔴 ')+time+'｜');
   if(!button.isConnected)document.body.append(button);
   const bar=document.querySelector('.session-controls')?.getBoundingClientRect();
   if(!bar||bar.top<0||bar.bottom>innerHeight)return;
@@ -56,14 +56,15 @@ function trackSessionActivity(session) {
   const warning=document.createElement('button');
   warning.type='button';
   let timer;
-  let tabPrefix='';
+  let tabPrefix='',pageTitle=document.title;
   const titleNode=document.querySelector('title');
   const titleObserver=new MutationObserver(()=>setTabPrefix(tabPrefix));
   function setTabPrefix(next){
     if(!next&&!tabPrefix)return;
     titleObserver.disconnect();
     const current=document.title;
-    const page=tabPrefix&&current.startsWith(tabPrefix)?current.slice(tabPrefix.length):current;
+    if(!tabPrefix||!current.startsWith(tabPrefix))pageTitle=current;
+    const page=next?pageTitle.replace(/\s*[|｜·]\s*OMNIPLAY ASSETS\s*$/i,'')||pageTitle:pageTitle;
     tabPrefix=next;
     if(current!==next+page)document.title=next+page;
     if(next&&titleNode)titleObserver.observe(titleNode,{childList:true,characterData:true,subtree:true});
