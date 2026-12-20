@@ -18,7 +18,29 @@ function auditTime(value){const date=value?.toDate?.()||new Date(value||0);retur
 async function showAuditLog(){const {openAudit}=await import('./audit-log-filter.js?v=idle-countdown-1');return openAudit()}
 
 const PRESENCE_KEY='omniplay-active-connection-v1';
-const IDLE_TIMEOUT_MS=10*60_000;
+const IDLE_TIMEOUT_MS=30*60_000;
+const IDLE_WARNING_MS=5*60_000;
+
+function showIdleWarning(button,remaining){
+  const seconds=Math.ceil(remaining/1000);
+  const time=String(Math.floor(seconds/60)).padStart(2,'0')+':'+String(seconds%60).padStart(2,'0');
+  const en=document.documentElement.lang==='en';
+  button.textContent=en?'Logout in '+time+' · Stay signed in':time+' 後自動登出 · 繼續使用';
+  const urgent=seconds<=60;
+  button.style.cssText='position:fixed;z-index:9000;white-space:nowrap;font:600 13px/20px system-ui;font-variant-numeric:tabular-nums;padding:3px 10px;min-height:0;height:28px;border-radius:7px;cursor:pointer;border:1px solid currentColor;right:12px;bottom:12px;'+
+    (urgent?'background:#fff1f2;color:#b91c1c':'background:#fffbeb;color:#92400e');
+  if(!button.isConnected)document.body.append(button);
+  const bar=document.querySelector('.session-controls')?.getBoundingClientRect();
+  if(!bar||bar.top<0||bar.bottom>innerHeight)return;
+  const left=bar.left-8-button.offsetWidth,top=Math.max(4,bar.bottom-24);
+  if(left<8)return;
+  for(const el of document.querySelectorAll('.sidebar button,.sidebar a,.sidebar input,.sidebar summary,.sidebar [role="button"],header button')){
+    if(el===button)continue;
+    const r=el.getBoundingClientRect();
+    if(r.width&&r.right>left&&r.left<bar.left-8&&r.bottom>top&&r.top<top+28)return;
+  }
+  Object.assign(button.style,{left:left+'px',top:top+'px',right:'auto',bottom:'auto'});
+}
 let presenceRef=null,presenceTimer=null,presenceUnsubscribe=null,presenceBusy=false,stopActivityTracking=null;
 
 function trackSessionActivity(session) {
@@ -30,15 +52,27 @@ function trackSessionActivity(session) {
   let latestActivity=loginAt;
   let reportedActivity=loginAt;
   let lastStored=0;
+  const warning=document.createElement('button');
+  warning.type='button';
+  let timer;
   const checkIdle=()=>{
     const sharedActivity=Number(localStorage.getItem(storageKey))||0;
-    if(Date.now()-Math.max(latestActivity,sharedActivity)<IDLE_TIMEOUT_MS)return false;
+    clearTimeout(timer);
+    const remaining=IDLE_TIMEOUT_MS-(Date.now()-Math.max(latestActivity,sharedActivity));
+    if(remaining>0){
+      if(remaining>IDLE_WARNING_MS)warning.remove();
+      else showIdleWarning(warning,remaining);
+      timer=setTimeout(checkIdle,remaining>IDLE_WARNING_MS?remaining-IDLE_WARNING_MS:Math.min(1000,remaining));
+      return false;
+    }
+    warning.remove();
     void logout('idle');
     return true;
   };
   const recordActivity=event=>{
     if(!event.isTrusted||logoutPromise||checkIdle())return;
     latestActivity=Date.now();
+    checkIdle();
     if(latestActivity-lastStored>=1000){
       localStorage.setItem(storageKey,String(latestActivity));
       lastStored=latestActivity;
@@ -47,7 +81,8 @@ function trackSessionActivity(session) {
   for(const type of ['click','keydown','input','wheel','touchmove'])document.addEventListener(type,recordActivity,options);
   window.addEventListener('focus',checkIdle,options);
   document.addEventListener('visibilitychange',()=>{if(!document.hidden)checkIdle()},options);
-  stopActivityTracking=()=>controller.abort();
+  window.addEventListener('storage',event=>{if(event.key===storageKey)checkIdle()},options);
+  stopActivityTracking=()=>{controller.abort();clearTimeout(timer);warning.remove()};
   const reportActivity=async()=>{
     if(checkIdle()||presenceBusy||!presenceRef||!getAuth().currentUser||latestActivity<=reportedActivity||Date.now()-latestActivity>=300_000)return;
     const activity=latestActivity;
