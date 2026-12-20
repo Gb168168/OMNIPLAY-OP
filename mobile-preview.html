@@ -16,19 +16,31 @@
  #previewPhoneSpace{margin:0 auto;position:relative}#previewPhone{position:absolute;left:0;top:0;transform-origin:top left;border:6px solid #26364e;border-radius:22px;overflow:hidden;box-shadow:0 8px 24px #263b5726;background:#fff}
  iframe{display:block;width:100%;height:100%;border:0;background:#fff}footer{max-width:420px;margin:12px auto 0;font-size:11px;line-height:1.6;color:#61748f}footer p{margin:4px 0}
  @media(max-width:460px){#previewCapture{padding:14px 10px 20px}}
+ #previewCapture{min-width:min(100%,490px)}
+ nav{justify-content:flex-end}
+ .devices{display:grid;grid-template-columns:1fr .85fr 1.95fr;gap:8px;width:100%;flex:0 0 100%;margin-bottom:3px}
+ .devices label{display:grid;min-width:0;gap:5px;color:#536986;font-size:12px;font-weight:600}
+ .devices select{width:100%;min-width:0;font-size:14px;min-height:40px;padding:6px;color:#1d395e}
+ #previewDimensions{background:#dfe9f7;color:#355980;padding:5px 9px;border-radius:8px}
+ #previewSize{border-color:#89afe6}
+ @media(max-width:480px){.devices{grid-template-columns:1fr 1fr}.devices label:last-child{grid-column:1/-1}.devices select{font-size:16px}}
  </style>
 </head>
 <body>
  <main id="previewCapture">
   <header><h1 data-en="Mobile Live Preview">手機版即時預覽</h1><span id="previewDimensions"></span></header>
   <nav aria-label="Preview controls">
-   <select id="previewSize" aria-label="畫面尺寸"><option value="390x844">390 × 844</option><option value="430x932">430 × 932</option></select>
+   <div class="devices">
+    <label><span data-en="Brand">品牌</span><select id="previewBrand"><option>Apple</option><option>Samsung</option></select></label>
+    <label><span data-en="Year">年份</span><select id="previewYear"></select></label>
+    <label><span data-en="Model">手機型號</span><select id="previewSize"></select></label>
+   </div>
    <button id="previewReload" type="button" data-en="Reload">重新載入</button>
    <a id="previewOpen" class="open" data-en="Open Site ↗">開啟網站 ↗</a>
   </nav>
   <div id="previewPhoneSpace"><div id="previewPhone"><iframe id="mobilePreviewFrame" title="OMNIPLAY 手機版即時預覽"></iframe></div></div>
-  <footer><p id="previewStatus" role="status"></p><p data-en="This is the live site in a mobile-sized viewport. Actions use real data. Safari device testing is separate.">此為真實網站的手機尺寸預覽，操作會使用實際資料。Safari 實機測試另計。</p></footer>
+  <footer><p data-en="Approximate CSS sizes. Browser controls and display zoom can change the available space.">尺寸為網頁預覽參考值，實際可用空間會隨瀏覽器工具列和顯示縮放而變化。</p><p id="previewStatus" role="status"></p><p data-en="This is the live site in a mobile-sized viewport. Actions use real data. Safari device testing is separate.">此為真實網站的手機尺寸預覽，操作會使用實際資料。Safari 實機測試另計。</p></footer>
  </main>
- <script type="module" src="./mobile-preview.js?v=20261027-mobile-preview-1"></script>
+ <script type="module" src="./mobile-preview.js?v=devices-20261220"></script>
 </body>
 </html>
