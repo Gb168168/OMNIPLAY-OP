@@ -85,25 +85,30 @@ export async function mountHandbook(host,db,shared=null){
  }
  function render(){
   list.replaceChildren();
+  const en=document.documentElement.lang.toLowerCase().startsWith('en');
+  const label=en?'英文':'中文';
+  if(shared)search.placeholder=en?'Search categories, questions or replies':'搜尋分類、問題或回覆';
   const term=search.value.trim().toLowerCase();
   let count=0,group;
   for(const [id,r] of [...rows].sort((a,b)=>a[1].group.localeCompare(b[1].group,'zh-TW')||a[1].created-b[1].created)){
-   if(![r.group,r.question,r.questionEn,r.zh,r.en,r.note].join(' ').toLowerCase().includes(term))continue;
+   const promptText=en?r.questionEn:r.question,value=en?r.en:r.zh;
+   if(shared&&!promptText?.trim()&&!value?.trim())continue;
+   if(![r.group,promptText,value,shared?'':r.note].join(' ').toLowerCase().includes(term))continue;
    count++;
    if(group!==r.group){group=r.group;add(list,'h3',group).dataset.i18nIgnore=''}
    const item=add(list,'article'),q=add(item,'div'),answer=add(item,'div'),note=add(item,'div');
-   for(const [title,value] of [['中文問題／情境',r.question],['英文問題／情境',r.questionEn]])if(value){
-    add(q,'small',title);const question=add(q,'strong',value);question.dataset.i18nIgnore='';question.style.display='block';
-   }
+   add(q,'small',label+'問題／情境');
+   const question=add(q,'strong',promptText||(en?'No English question yet':'尚未填寫中文問題'));
+   question.dataset.i18nIgnore='';question.style.display='block';
    if(!shared)button(add(q,'footer'),'編輯',()=>edit(id,r));
-   for(const [label,value] of [['中文',r.zh],['英文',r.en]])if(value){
+   if(value?.trim()){
     const box=add(answer,'div');add(box,'small',label+'回覆');content(box,value);
     button(add(box,'footer'),'複製'+label,async e=>{
      const b=e.currentTarget;
      try{await navigator.clipboard.writeText(value);b.textContent='已複製'}catch{b.textContent='請手動複製'}
      setTimeout(()=>b.textContent='複製'+label,1600);
     });
-   }
+   }else add(answer,'small',en?'No English reply yet':'尚未填寫中文回覆');
    if(shared){note.remove();if(innerWidth>760)item.style.gridTemplateColumns='36% 64%';continue}
    add(note,'small','內部說明 · 不會一併複製');content(note,r.note);
    if(r.attachment)download(add(note,"footer"),r.attachment);
@@ -221,5 +226,11 @@ export async function mountHandbook(host,db,shared=null){
   }
   d.showModal();
  }
+ const languageObserver=new MutationObserver(()=>{
+  if(!root.isConnected){languageObserver.disconnect();return}
+  render();
+ });
+ languageObserver.observe(document.documentElement,{attributes:true,attributeFilter:['lang']});
+ root.closest('dialog')?.addEventListener('close',()=>languageObserver.disconnect(),{once:true});
  search.oninput=render;if(!shared){find('header button').disabled=false;find('header button').onclick=()=>edit()}render();
 }
