@@ -1,4 +1,4 @@
-import {collection,doc,query,where,documentId,getDocs,runTransaction} from 'https://www.gstatic.com/firebasejs/12.18.0/firebase-firestore.js';
+import {Bytes,getDoc,collection,doc,query,where,documentId,getDocs,runTransaction} from 'https://www.gstatic.com/firebasejs/12.18.0/firebase-firestore.js';
 
 const prefix='handbook-';
 export async function mountHandbook(host,db){
@@ -19,6 +19,22 @@ export async function mountHandbook(host,db){
  .handbook small{display:block;font-weight:bold;color:#587088;margin-bottom:6px}
  .handbook img{display:block;max-width:100%;max-height:180px;cursor:zoom-in;margin:10px auto}
  .handbook dialog{width:min(650px,90vw);max-height:88vh;border:0;border-radius:12px;padding:20px;color:inherit}
+ .handbook dialog.editor{background:white;color:#203349;width:min(1120px,95vw);max-width:95vw;box-sizing:border-box;max-height:94dvh;padding:20px 24px}
+ .handbook .editor form{display:grid;grid-template-columns:repeat(2,minmax(0,1fr));gap:14px 20px}
+ .handbook .editor form>strong,.handbook .editor form>footer,.handbook .editor form>p,.handbook .editor .category-field{grid-column:1/-1}
+ .handbook .editor form>strong{font-size:19px}
+ .handbook .editor form>label,.handbook .editor .attachments{margin:0;min-width:0;font-weight:600}
+ .handbook .editor form>.category-field{display:flex;align-items:center;gap:16px;white-space:nowrap}
+ .handbook .editor .category-field>*{max-width:440px;min-width:0;font-weight:400}
+ .handbook .editor textarea{display:block;margin-top:6px;font-weight:400;resize:vertical;line-height:1.45}
+ .handbook .editor footer{position:sticky;bottom:-20px;background:white;border-top:1px solid #dae2ea;justify-content:flex-end;padding:12px 0;margin:0}
+ .handbook .editor form>p{margin:0;color:#b3261e}
+ .handbook .editor form>p:empty{display:none}
+ .handbook .editor .drop{display:block;width:100%;border:1px dashed #699abd;background:#f4f9fe;min-height:106px;margin-top:6px;font-weight:400}
+ .handbook .attachments>div,.handbook article button{overflow-wrap:anywhere;max-width:100%}
+ .handbook .attachments>div{font-weight:400}
+ .handbook .attachments img{cursor:default;max-height:95px}
+ @media(max-width:740px){.handbook .editor form{grid-template-columns:minmax(0,1fr)}.handbook dialog.editor{padding:14px}.handbook .editor footer{bottom:-14px}}
  .handbook dialog::backdrop{background:#10294388}
  .handbook label{display:block;margin:10px 0}
  .handbook footer{margin:12px 0 0}
@@ -48,6 +64,21 @@ export async function mountHandbook(host,db){
  function modal(){
   const d=add(root,'dialog');d.onclose=()=>d.remove();return d;
  }
+ const partRef=(id,i)=>doc(col,'manualFile-'+id+'-'+i);
+ function download(parent,info){
+  const b=button(parent,'下載 '+info.name,async()=>{
+   b.disabled=true;
+   try{
+    const parts=await Promise.all(Array.from({length:info.count},async(_,i)=>
+     (await getDoc(partRef(info.id,i))).data().bytes.toUint8Array()));
+    const blob=new Blob(parts,{type:'application/octet-stream'});
+    if(blob.size!==info.size)throw Error();
+    const a=document.createElement('a');a.href=URL.createObjectURL(blob);a.download=info.name;a.click();
+    setTimeout(()=>URL.revokeObjectURL(a.href),60000);
+   }catch{b.textContent='下載失敗，點此重試 '+info.name}
+   finally{b.disabled=false}
+  });
+ }
  function render(){
   list.replaceChildren();
   const term=search.value.trim().toLowerCase();
@@ -70,6 +101,7 @@ export async function mountHandbook(host,db){
     });
    }
    add(note,'small','內部說明 · 不會一併複製');content(note,r.note);
+   if(r.attachment)download(add(note,"footer"),r.attachment);
    if(r.image){
     const img=add(note,'img');img.src=r.image;img.alt='操作參考圖';
     img.onclick=()=>{const d=modal();d.className='zoom';button(d,'關閉',()=>d.close());add(d,'img').src=r.image;d.lastChild.onclick=()=>d.close();d.showModal()};
@@ -80,6 +112,7 @@ export async function mountHandbook(host,db){
  }
  function edit(id=prefix+crypto.randomUUID(),original){
   const d=modal(),form=add(d,'form'),fields={};
+  d.className='editor';
   add(form,'strong',original?'編輯說明':'新增說明');
   const category=add(add(form,'label','分類'),'select');
   const groups=new Set(['OMNIPLAY',...Array.from(rows.values(),r=>r.group)]);
@@ -87,9 +120,10 @@ export async function mountHandbook(host,db){
   category.add(new Option('＋ 新增分類',''));
   category.value=original?.group??'OMNIPLAY';
   const newLabel=add(form,'label','新分類名稱'),newGroup=add(newLabel,'input');
+  category.parentElement.className=newLabel.className="category-field";
   newGroup.maxLength=100;newLabel.style.display='none';
   category.onchange=()=>{
-   newLabel.style.display=category.value?'none':'block';
+   newLabel.style.display=category.value?'none':'flex';
    if(!category.value)newGroup.focus();
   };
   for(const [key,label] of Object.entries({question:'中文問題／情境',questionEn:'英文問題／情境',zh:'中文回覆',en:'英文回覆',note:'內部說明'})){
@@ -97,38 +131,68 @@ export async function mountHandbook(host,db){
    el.value=original?.[key]??'';el.rows=key.startsWith('question')?2:4;
    el.maxLength=12000;
   }
-  const file=add(add(form,'label','參考圖（可直接貼上）'),'input'),preview=add(form,'img');
-  file.type='file';file.accept='image/*';
-  let image=original?.image||'';
-  function show(){preview.hidden=!image;preview.style.display=image?'block':'none';if(image)preview.src=image}
+  const area=add(form,'div','參考圖（可直接貼上）');
+  area.className='attachments';
+  const file=add(area,'input');file.type='file';file.hidden=true;file.multiple=true;
+  const drop=button(area,'點選、拖曳或按 Ctrl+V 貼上圖片或檔案（1 張圖、1 個檔案，檔案限 5 MB）',()=>file.click());
+  drop.className='drop';
+  const preview=add(area,'div');
+  let image=original?.image||'',attachment=original?.attachment||null,parts=[];
+  function show(){
+   preview.replaceChildren();
+   if(image){
+    const img=add(preview,'img');img.src=image;img.alt='參考圖';
+    button(preview,'移除圖片',()=>{image='';show()});
+   }
+   if(attachment){
+    if(parts.length)add(preview,'span',attachment.name);else download(preview,attachment);
+    button(preview,'移除檔案',()=>{attachment=null;parts=[];show()});
+   }
+  }
   show();
-  button(form,'移除圖片',()=>{image='';file.value='';show()});
   const error=add(form,'p'),bar=add(form,'footer');
   error.setAttribute('role','alert');
   button(bar,'取消',()=>d.close());
   if(original)button(bar,'刪除',()=>{if(confirm('確定刪除此筆說明？'))write(null)});
   const save=add(bar,'button','儲存');save.className='primary';save.type='submit';
-  async function load(file){
-   if(!file||save.disabled)return;
-   save.disabled=true;error.textContent='';
+  async function load(files){
+   if(!files.length||save.disabled)return;
+   save.disabled=drop.disabled=preview.inert=true;error.textContent='';
    try{
-    const bitmap=await createImageBitmap(file),canvas=document.createElement('canvas');
-    const scale=Math.min(1,1920/Math.max(bitmap.width,bitmap.height));
-    canvas.width=Math.max(1,bitmap.width*scale);canvas.height=Math.max(1,bitmap.height*scale);
-    canvas.getContext('2d').drawImage(bitmap,0,0,canvas.width,canvas.height);bitmap.close();
-    const data=canvas.toDataURL('image/webp',.84);
-    if(data.length>750000)throw Error();
+    const images=files.filter(f=>f.type.startsWith('image/'));
+    const docs=files.filter(f=>!images.includes(f));
+    if(images.length>1||docs.length>1)throw Error('每筆可放一張圖片及一個檔案。');
+    const [pic]=images,[item]=docs;
+    if(item&&(!item.size||item.size>5*1024*1024))throw Error('請選擇非空白且不超過 5 MB 的檔案。');
+    if((pic&&image||item&&attachment)&&!confirm('要替換已選取的同類附件嗎？儲存後才會生效。'))return;
+    let data=image;
+    if(pic){
+     const bitmap=await createImageBitmap(pic),canvas=document.createElement('canvas');
+     const scale=Math.min(1,1920/Math.max(bitmap.width,bitmap.height));
+     canvas.width=Math.max(1,bitmap.width*scale);canvas.height=Math.max(1,bitmap.height*scale);
+     canvas.getContext('2d').drawImage(bitmap,0,0,canvas.width,canvas.height);bitmap.close();
+     data=canvas.toDataURL('image/webp',.84);
+     if(data.length>750000)throw Error('圖片過大，請換一張較小的圖片。');
+    }
+    if(item){
+     const bytes=new Uint8Array(await item.arrayBuffer()),chunks=[];
+     for(let i=0;i<bytes.length;i+=700000)chunks.push(Bytes.fromUint8Array(bytes.slice(i,i+700000)));
+     parts=chunks;attachment={id:crypto.randomUUID(),name:item.name,count:parts.length,size:item.size};
+    }
     image=data;show();
-   }catch{error.textContent='圖片無法讀取或過大，請換一張較小的圖片。'}finally{save.disabled=false}
+   }catch(e){error.textContent=e.name==='Error'?e.message:'無法讀取附件，請重新選擇。'}
+   finally{save.disabled=drop.disabled=preview.inert=false}
   }
-  file.onchange=()=>load(file.files[0]);
-  d.onpaste=e=>{const f=Array.from(e.clipboardData.files).find(f=>f.type.startsWith('image/'));if(f){e.preventDefault();load(f)}};
+  file.onchange=()=>{load([...file.files]);file.value=''};
+  d.onpaste=e=>{if(e.clipboardData.files.length){e.preventDefault();load([...e.clipboardData.files])}};
+  area.ondragover=e=>e.preventDefault();
+  area.ondrop=e=>{e.preventDefault();load([...e.dataTransfer.files])};
   form.onsubmit=e=>{
    e.preventDefault();if(save.disabled)return;
    const data=Object.fromEntries(Object.entries(fields).map(([k,v])=>[k,v.value.trim()]));
    data.group=category.value||newGroup.value.trim();
    if(!data.group||!(data.question||data.questionEn)||!(data.zh||data.en)){error.textContent='請填寫分類，問題和回覆各至少填一種語言。';return}
-   write({...data,image,created:original?.created??Date.now(),version:crypto.randomUUID()});
+   write({...data,image,attachment,created:original?.created??Date.now(),version:crypto.randomUUID()});
   };
   async function write(next){
    if(save.disabled)return;
@@ -138,6 +202,11 @@ export async function mountHandbook(host,db){
     await runTransaction(db,async tx=>{
      const snap=await tx.get(ref);
      if(snap.exists()!==!!original||snap.data()?.version!==original?.version)throw Error('conflict');
+     const old=original?.attachment;
+     if(old&&old.id!==next?.attachment?.id){
+      for(let i=0;i<old.count;i++)tx.delete(partRef(old.id,i));
+     }
+     if(next&&parts.length)parts.forEach((bytes,i)=>tx.set(partRef(next.attachment.id,i),{bytes}));
      if(next)tx.set(ref,next);else tx.delete(ref);
     });
     if(next)rows.set(id,next);else rows.delete(id);
