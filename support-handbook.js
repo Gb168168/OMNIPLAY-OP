@@ -8,7 +8,7 @@ export async function mountHandbook(host,db){
  root.innerHTML=`<style>
  .handbook{height:100%;min-height:0;overflow:auto;background:white;color:#203349;padding:18px;width:100%;box-sizing:border-box}
  .handbook header,.handbook footer{display:flex;align-items:center;gap:10px;flex-wrap:wrap;margin-bottom:14px}
- .handbook input,.handbook textarea{border:1px solid #cdd8e4;border-radius:7px;padding:9px;width:100%;box-sizing:border-box;font:inherit}
+ .handbook select,.handbook input,.handbook textarea{border:1px solid #cdd8e4;border-radius:7px;padding:9px;width:100%;box-sizing:border-box;font:inherit}
  .handbook header input{flex:1;min-width:160px}
  .handbook button{background:#edf3fa;color:#245680;border:0;border-radius:6px;padding:7px 11px;cursor:pointer}
  .handbook button.primary{background:#166794;color:white}
@@ -53,11 +53,13 @@ export async function mountHandbook(host,db){
   const term=search.value.trim().toLowerCase();
   let count=0,group;
   for(const [id,r] of [...rows].sort((a,b)=>a[1].group.localeCompare(b[1].group,'zh-TW')||a[1].created-b[1].created)){
-   if(![r.group,r.question,r.zh,r.en,r.note].join(' ').toLowerCase().includes(term))continue;
+   if(![r.group,r.question,r.questionEn,r.zh,r.en,r.note].join(' ').toLowerCase().includes(term))continue;
    count++;
    if(group!==r.group){group=r.group;add(list,'h3',group)}
    const item=add(list,'article'),q=add(item,'div'),answer=add(item,'div'),note=add(item,'div');
-   add(q,'small','問題／情境');add(q,'strong',r.question);
+   for(const [title,value] of [['中文問題／情境',r.question],['英文問題／情境',r.questionEn]])if(value){
+    add(q,'small',title);add(q,'strong',value).style.display='block';
+   }
    button(add(q,'footer'),'編輯',()=>edit(id,r));
    for(const [label,value] of [['中文',r.zh],['英文',r.en]])if(value){
     const box=add(answer,'div');add(box,'small',label+'回覆');content(box,value);
@@ -79,10 +81,21 @@ export async function mountHandbook(host,db){
  function edit(id=prefix+crypto.randomUUID(),original){
   const d=modal(),form=add(d,'form'),fields={};
   add(form,'strong',original?'編輯說明':'新增說明');
-  for(const [key,label] of Object.entries({group:'分類',question:'問題／情境',zh:'中文回覆',en:'英文回覆',note:'內部說明'})){
-   const el=fields[key]=add(add(form,'label',label),key==='group'?'input':'textarea');
-   el.value=original?.[key]??(key==='group'?'OMNIPLAY':'');el.rows=key==='question'?2:4;
-   el.required=['group','question'].includes(key);el.maxLength=key==='group'?100:12000;
+  const category=add(add(form,'label','分類'),'select');
+  const groups=new Set(['OMNIPLAY',...Array.from(rows.values(),r=>r.group)]);
+  for(const name of groups)category.add(new Option(name,name));
+  category.add(new Option('＋ 新增分類',''));
+  category.value=original?.group??'OMNIPLAY';
+  const newLabel=add(form,'label','新分類名稱'),newGroup=add(newLabel,'input');
+  newGroup.maxLength=100;newLabel.style.display='none';
+  category.onchange=()=>{
+   newLabel.style.display=category.value?'none':'block';
+   if(!category.value)newGroup.focus();
+  };
+  for(const [key,label] of Object.entries({question:'中文問題／情境',questionEn:'英文問題／情境',zh:'中文回覆',en:'英文回覆',note:'內部說明'})){
+   const el=fields[key]=add(add(form,'label',label),'textarea');
+   el.value=original?.[key]??'';el.rows=key.startsWith('question')?2:4;
+   el.maxLength=12000;
   }
   const file=add(add(form,'label','參考圖（可直接貼上）'),'input'),preview=add(form,'img');
   file.type='file';file.accept='image/*';
@@ -113,7 +126,8 @@ export async function mountHandbook(host,db){
   form.onsubmit=e=>{
    e.preventDefault();if(save.disabled)return;
    const data=Object.fromEntries(Object.entries(fields).map(([k,v])=>[k,v.value.trim()]));
-   if(!data.group||!data.question||!(data.zh||data.en)){error.textContent='請填寫分類、問題與至少一種語言的回覆。';return}
+   data.group=category.value||newGroup.value.trim();
+   if(!data.group||!(data.question||data.questionEn)||!(data.zh||data.en)){error.textContent='請填寫分類，問題和回覆各至少填一種語言。';return}
    write({...data,image,created:original?.created??Date.now(),version:crypto.randomUUID()});
   };
   async function write(next){
