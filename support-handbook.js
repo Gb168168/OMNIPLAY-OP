@@ -97,18 +97,18 @@ export async function mountHandbook(host,db,shared=null){
    count++;
    if(group!==r.group){group=r.group;add(list,'h3',group).dataset.i18nIgnore=''}
    const item=add(list,'article'),q=add(item,'div'),answer=add(item,'div'),note=add(item,'div');
-   add(q,'small',label+'問題／情境');
-   const question=add(q,'strong',promptText||(en?'No English question yet':'尚未填寫中文問題'));
+   add(q,'small',shared?(en?'Question / Scenario':'問題／情境'):label+'問題／情境');
+   const question=add(q,'strong',promptText||(shared?'—':en?'No English question yet':'尚未填寫中文問題'));
    question.dataset.i18nIgnore='';question.style.display='block';
    if(!shared)button(add(q,'footer'),'編輯',()=>edit(id,r));
    if(value?.trim()){
-    const box=add(answer,'div');add(box,'small',label+'回覆');content(box,value);
-    button(add(box,'footer'),'複製'+label,async e=>{
+    const box=add(answer,'div');add(box,'small',shared?(en?'Reply':'回覆'):label+'回覆');content(box,value);
+    if(!shared||en)button(add(box,'footer'),'複製'+label,async e=>{
      const b=e.currentTarget;
      try{await navigator.clipboard.writeText(value);b.textContent='已複製'}catch{b.textContent='請手動複製'}
      setTimeout(()=>b.textContent='複製'+label,1600);
     });
-   }else add(answer,'small',en?'No English reply yet':'尚未填寫中文回覆');
+   }else add(answer,'small',shared?'—':en?'No English reply yet':'尚未填寫中文回覆');
    if(shared){note.remove();if(innerWidth>760)item.style.gridTemplateColumns='36% 64%';continue}
    add(note,'small','內部說明 · 不會一併複製');content(note,r.note);
    if(r.attachment)download(add(note,"footer"),r.attachment);
