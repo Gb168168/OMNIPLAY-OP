@@ -4,6 +4,66 @@
  if(window.omniplayUI)return;
  const pairs = String.raw`
 操作手冊|User Manual
+說明書|Handbook
+📖 說明書|📖 Handbook
+操作手冊 ／ 說明書|User Manual / Handbook
+保留自訂分類，其餘依平台名稱、客戶域名分組。|Custom groups are preserved. Other platforms are grouped by name or customer domain.
+同一客戶的分線合併顯示，展開可查看及編輯各分線。|Expand a customer to view and edit individual entries.
+IR 平台僅適用通過 Pagcor 驗證的 OP 遊戲。|Only PAGCOR-approved OP games are available on IR platforms.
+編輯提醒|Edit Notice
+編輯 IR 平台提醒|Edit IR Platform Notice
+依平台|By Platform
+依 GAME LIST|By Game List
+檢視方式|View by
+搜尋平台、域名、群組或備註|Search platforms, domains, groups or notes
+篩選|Filters
+清除篩選|Clear Filters
+通訊群組|Chat Groups
+平台備註|Platform Notes
+GAME LIST 備註|Game List Notes
+UAT 需 Pagcor 驗證|PAGCOR Approval Required for UAT
+PROD 需 Pagcor 驗證|PAGCOR Approval Required for PROD
+彩金|Jackpot
+尚未建立平台|No platforms yet
+搜尋說明書|Search handbook
+搜尋分類、問題、回覆或內部說明|Search categories, questions, replies or internal notes
+讀取說明書中…|Loading handbook…
+讀取中…|Loading…
+＋ 新增說明|＋ Add Entry
+新增說明|Add Entry
+編輯說明|Edit Entry
+＋ 新增分類|＋ Add Category
+新分類名稱|New Category Name
+中文問題／情境|Question / Scenario (Chinese)
+英文問題／情境|Question / Scenario (English)
+中文回覆|Chinese Reply
+英文回覆|English Reply
+複製中文|Copy Chinese
+複製英文|Copy English
+內部說明|Internal Notes
+內部說明 · 不會一併複製|Internal Notes · Excluded from Copy
+參考圖（可直接貼上）|Reference Image or File
+點選、拖曳或按 Ctrl+V 貼上圖片或檔案（1 張圖、1 個檔案，檔案限 5 MB）|Click, drop or paste with Ctrl+V (one image and one file up to 5 MB)
+移除圖片|Remove Image
+移除檔案|Remove File
+找不到符合的說明。|No matching entries.
+目前尚無說明。|No entries yet.
+點選「＋ 新增說明」建立第一筆問答。|Select “＋ Add Entry” to create your first question and reply.
+請填寫分類，問題和回覆各至少填一種語言。|Choose a category and enter a question and reply in at least one language.
+確定刪除此筆說明？|Delete this entry?
+請手動複製|Please copy manually
+已複製|Copied
+說明書權限尚未儲存，確定放棄變更？|Discard unsaved handbook permissions?
+讀取失敗，請確認權限或重新整理|Unable to load. Check your permissions or refresh.
+說明書載入失敗，請重新整理。|Unable to load the handbook. Please refresh.
+儲存失敗，請確認連線與權限。|Unable to save. Check your connection and permissions.
+⚠️ 說明書群組同步失敗，請重新整理|⚠️ Handbook sync failed. Please refresh.
+每筆可放一張圖片及一個檔案。|Each entry allows one image and one file.
+請選擇非空白且不超過 5 MB 的檔案。|Choose a non-empty file up to 5 MB.
+要替換已選取的同類附件嗎？儲存後才會生效。|Replace the attachment of the same type when you save?
+圖片過大，請換一張較小的圖片。|Image too large. Choose a smaller image.
+無法讀取附件，請重新選擇。|Unable to read the attachment. Select it again.
+此筆已被其他人修改，請先複製文字再重新整理。|This entry has changed. Copy your text before refreshing.
 平台可見|Visible to Platforms
 關閉時僅管理端可見；開啟後所有平台都可查看。|Off: management only. On: visible to all platforms.
 此分類僅管理端可見；請先在分類的 ⋯ 開啟平台可見。|This category is internal. Enable Visible to Platforms in its ⋯ menu first.
@@ -936,6 +996,12 @@ PROD 特選延長|Exclusive PROD Extension
  ['⚠️ 人員登入同步失敗：','⚠️ Member login sync failed: '],['人員登入未完成：','Member login incomplete: '],['套用範圍：','Apply to: '],['儲存失敗：','Save failed: '],['刪除失敗：','Delete failed: '],['上傳失敗：','Upload failed: '],['操作失敗：','Action failed: '],['操作失敗','Action failed'],['發布失敗：','Publish failed: '],['撤回失敗：','Withdrawal failed: '],['載入失敗：','Load failed: '],['資料載入失敗：','Data load failed: '],['試算表載入失敗：','Spreadsheet load failed: '],['登入失敗：','Login failed: '],['無法開啟遊戲資料：','Unable to open game information: '],['Pagcor Approval 載入失敗：','Unable to load Pagcor Approval: '],['下載失敗，請確認平台權限或重新登入：','Download failed. Check platform permissions or log in again: '],['權限同步失敗：','Permission sync failed: '],['類型更新失敗：','Type update failed: '],['更新未完成：','Update incomplete: '],['強制登出失敗：','Force logout failed: '],['☁️ 權限同步時間：','☁️ Permissions synced at: '],['⚠️ 權限即時更新失敗：','⚠️ Live permission update failed: '],['通知載入失敗，請重新整理後再試：','Unable to load notifications. Refresh and try again: '],['通知移轉失敗，請確認已發布新版 Firestore 規則後重新整理：','Notification migration failed. Publish the updated Firestore rules and refresh: '],['欄位已儲存，但群組同步失敗：','Fields saved, but group sync failed: '],['找不到對應的通知類型，請先在管理類型新增：','Notification type not found. Add it in Manage Types first: '],['預覽：','Preview: '],['上架時間：','Release Time: '],['獨立平台權限 · ','Platform-specific access · '],['通知說明日期 ','Description Date '],['額外數值 ','Additional Value '],['移除 ','Remove '],['刪除 ','Delete ']
  ];
  const patterns=[
+ [/^(\d+) 個平台 · (\d+) 筆資料 · (\d+) 個平台已上線$/,(n,r,l)=>n+' platforms · '+r+' records · '+l+' live'],
+ [/^(\d+) 個平台・可看 (\d+) 個頁面$/,(n,r)=>n+' platforms · '+r+' accessible pages'],
+ [/^篩選 \((\d+)\)$/,n=>'Filters ('+n+')'],
+ [/^(\d+) 筆$/,n=>n+(n==='1'?' entry':' entries')],
+ [/^下載失敗，點此重試 (.+)$/,n=>'Download failed. Retry '+n],
+ [/^下載 (.+)$/,n=>'Download '+n],
  [/^(.+)（目前：(.+)）$/,(platform,group)=>platform+' (current group: '+translate(group)+')'],
  [/^← 返回 (.+)$/,name=>'← Back to '+name],
  [/^(\d+) 則通知$/,n=>n+(n==='1'?' notification':' notifications')],

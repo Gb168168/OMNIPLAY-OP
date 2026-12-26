@@ -1,3 +1,4 @@
+import {handbookId,shareHandbook,rememberGrant} from './handbook-sharing.js';
 import { preserveReleaseNotifications } from './release-notification-model.js?v=20261020-pagcor-1';
 import { getApps, initializeApp } from 'https://www.gstatic.com/firebasejs/12.18.0/firebase-app.js';
 import { getAuth, setPersistence, inMemoryPersistence, signInWithEmailAndPassword,
@@ -28,7 +29,7 @@ function preserveLatestPermissions(incoming,latest){
    if(key in current)row[key]=current[key];else delete row[key];
   }
  }
- for(const group of incoming.customerGroups||[]){const saved=(latest.customerGroups||[]).find(item=>item.id===group.id);if(saved?.permissionsUpdatedAt&&String(saved.permissionsUpdatedAt)>=String(group.permissionsUpdatedAt||'')){for(const key of ['allowedPages','pageOrder','permissionMode','permissionsUpdatedAt'])if(key in saved)group[key]=structuredClone(saved[key])}}
+ for(const group of incoming.customerGroups||[]){const saved=(latest.customerGroups||[]).find(item=>item.id===group.id);if(saved?.permissionsUpdatedAt&&String(saved.permissionsUpdatedAt)>=String(group.permissionsUpdatedAt||'')){for(const key of ['allowedPages','pageOrder','permissionMode','permissionsUpdatedAt','handbookEnabled'])if(key in saved)group[key]=structuredClone(saved[key])}}
  return incoming;
 }
 async function firebaseSetDoc(ref,data,options){try{
@@ -77,6 +78,7 @@ export async function getDoc(ref) {
   const snap = await firebaseGetDoc(ref);
   if (ref.path !== 'omniplay/workspace' || !snap.exists() || !await owner(ref.firestore)) return snap;
   const data = hydratePasswords(snap.data(), await passwordSecrets(ref.firestore));
+  data.customerGroups?.forEach(rememberGrant);
   return { exists: () => true, data: () => data, id: snap.id, ref: snap.ref };
 }
 export async function setDoc(ref, data, options) {
@@ -177,7 +179,7 @@ async function synchronize(db, workspace) {
     written.delete(view.ref.path);
   }
   for (const group of groups) {
-    const view = groupWorkspace(data, group, sources);view.permissionsUpdatedAt=group.permissionsUpdatedAt||'';const ids = groupDocumentIds(data, group, [...sources.keys()]);
+    const view = shareHandbook(groupWorkspace(data, group, sources),group,sources);view.permissionsUpdatedAt=group.permissionsUpdatedAt||'';const ids = groupDocumentIds(data, group, [...sources.keys()]);
     view.allowedDocumentIds = isOwner ? ids : (oldViews.docs.find(item => item.id === group.id)?.data().allowedDocumentIds || []);
     if (!isOwner && !oldViews.docs.some(item => item.id === group.id)) continue;
     const writes = [[doc(db, 'omniplay-group-views', group.id), view],
@@ -232,11 +234,12 @@ export async function saveGroupPermissions(db, groupId, allowedPages, pageOrder)
   if(!workspaceSnapshot.exists())throw new Error('找不到工作區資料');
   const workspace=workspaceSnapshot.data(),group=(workspace.customerGroups||[]).find(item=>item.id===groupId);
   if(!group)throw new Error('找不到群組');
-  Object.assign(group,{allowedPages:[...allowedPages],pageOrder:[...pageOrder],permissionMode:'custom',permissionsUpdatedAt:new Date().toISOString()});
+  if(pageOrder.includes(handbookId))group.handbookEnabled=allowedPages.includes(handbookId);
+  Object.assign(group,{allowedPages:allowedPages.filter(id=>id!==handbookId),pageOrder:pageOrder.filter(id=>id!==handbookId),permissionMode:'custom',permissionsUpdatedAt:new Date().toISOString()});
   workspace.updatedAt=new Date().toISOString();
   const ids=groupDocumentIds(workspace,group,[...sourceData.keys()]);
   if(ids.length>490)throw new Error('此群組的資料量超過單次同步上限');
-  const view=groupWorkspace(workspace,group,sourceData);view.allowedDocumentIds=ids;view.permissionsUpdatedAt=group.permissionsUpdatedAt;
+  const view=shareHandbook(groupWorkspace(workspace,group,sourceData),group,sourceData);view.allowedDocumentIds=ids;view.permissionsUpdatedAt=group.permissionsUpdatedAt;
   const projected=ids.map(id=>[id,projectGroupGameDocument(id,sourceData.get(id),sourceData.get('game-list-online-page'),sourceData.get('op-game-form-records'),group,workspace)]);
   view.documentRevision=await digest(contentSignature([...projected,['shared-pages',view.categories]]));expectedPermissions=view.allowedPages;
   const notificationView=await transaction.get(doc(db,'omniplay-group-views',groupId));if(notificationView.exists())preserveReleaseNotifications(view,notificationView.data());
@@ -251,7 +254,9 @@ export async function saveGroupPermissions(db, groupId, allowedPages, pageOrder)
  const expected=new Set(expectedPermissions);
  if(actual.size!==expected.size||[...expected].some(id=>!actual.has(id)))throw new Error('雲端客戶權限與勾選結果不一致，請重試');
  const visible=new Set((view.categories||[]).flatMap(category=>(category.pages||[]).map(page=>page.id)));
- if(allowedPages.filter(id=>id!=='system_all_platforms').some(id=>!visible.has(id)))throw new Error('雲端客戶資料缺少已開放頁面，請重試');
+ if(pageOrder.includes(handbookId)&&view.handbookEnabled!==allowedPages.includes(handbookId))throw Error('說明書權限同步失敗');
+ if(allowedPages.filter(id=>id!=='system_all_platforms'&&id!==handbookId).some(id=>!visible.has(id)))throw new Error('雲端客戶資料缺少已開放頁面，請重試');
+ rememberGrant({id:groupId,name:view.customerGroups.find(g=>g.id===groupId)?.name,handbookEnabled:view.handbookEnabled});
  return view.permissionsUpdatedAt;
 }
 

@@ -1,7 +1,7 @@
 import {Bytes,getDoc,collection,doc,query,where,documentId,getDocs,runTransaction} from 'https://www.gstatic.com/firebasejs/12.18.0/firebase-firestore.js';
 
 const prefix='handbook-';
-export async function mountHandbook(host,db){
+export async function mountHandbook(host,db,shared=null){
  const root=document.createElement('section');
  root.className='handbook';
  host.replaceChildren(root);
@@ -44,7 +44,10 @@ export async function mountHandbook(host,db){
  </style><header><input type="search" placeholder="搜尋分類、問題、回覆或內部說明" aria-label="搜尋說明書"><span role="status">讀取中…</span><button class="primary" disabled>＋ 新增說明</button></header><div class="entries"></div>`;
  const find=s=>root.querySelector(s),list=find('.entries'),search=find('input'),status=find('span');
  const col=collection(db,'omniplay'),rows=new Map();
- try{
+ if(shared){
+  shared.forEach((r,i)=>rows.set(i,r));
+  find('header button').remove();
+ }else try{
   const snaps=await getDocs(query(col,where(documentId(),'>=',prefix),where(documentId(),'<','handbook.')));
   snaps.forEach(s=>rows.set(s.id,s.data()));
  }catch{status.textContent='讀取失敗，請確認權限或重新整理';return}
@@ -55,6 +58,7 @@ export async function mountHandbook(host,db){
   const b=add(parent,'button',label);b.type='button';b.onclick=fn;return b;
  }
  function content(box,value){
+  box=add(box,'span');box.dataset.i18nIgnore='';
   for(const part of value.split(/(https?:\/\/[^\s，。]+)/gi)){
    if(/^https?:\/\//i.test(part)){
     const a=add(box,'a',part);a.href=part;a.target='_blank';a.rel='noopener noreferrer';
@@ -86,12 +90,12 @@ export async function mountHandbook(host,db){
   for(const [id,r] of [...rows].sort((a,b)=>a[1].group.localeCompare(b[1].group,'zh-TW')||a[1].created-b[1].created)){
    if(![r.group,r.question,r.questionEn,r.zh,r.en,r.note].join(' ').toLowerCase().includes(term))continue;
    count++;
-   if(group!==r.group){group=r.group;add(list,'h3',group)}
+   if(group!==r.group){group=r.group;add(list,'h3',group).dataset.i18nIgnore=''}
    const item=add(list,'article'),q=add(item,'div'),answer=add(item,'div'),note=add(item,'div');
    for(const [title,value] of [['中文問題／情境',r.question],['英文問題／情境',r.questionEn]])if(value){
-    add(q,'small',title);add(q,'strong',value).style.display='block';
+    add(q,'small',title);const question=add(q,'strong',value);question.dataset.i18nIgnore='';question.style.display='block';
    }
-   button(add(q,'footer'),'編輯',()=>edit(id,r));
+   if(!shared)button(add(q,'footer'),'編輯',()=>edit(id,r));
    for(const [label,value] of [['中文',r.zh],['英文',r.en]])if(value){
     const box=add(answer,'div');add(box,'small',label+'回覆');content(box,value);
     button(add(box,'footer'),'複製'+label,async e=>{
@@ -100,6 +104,7 @@ export async function mountHandbook(host,db){
      setTimeout(()=>b.textContent='複製'+label,1600);
     });
    }
+   if(shared){note.remove();if(innerWidth>760)item.style.gridTemplateColumns='36% 64%';continue}
    add(note,'small','內部說明 · 不會一併複製');content(note,r.note);
    if(r.attachment)download(add(note,"footer"),r.attachment);
    if(r.image){
@@ -108,7 +113,7 @@ export async function mountHandbook(host,db){
    }
   }
   status.textContent=count+' 筆';
-  if(!count)add(list,'p',term?'找不到符合的說明。':'點選「＋ 新增說明」建立第一筆問答。');
+  if(!count)add(list,'p',term?'找不到符合的說明。':shared?'目前尚無說明。':'點選「＋ 新增說明」建立第一筆問答。');
  }
  function edit(id=prefix+crypto.randomUUID(),original){
   const d=modal(),form=add(d,'form'),fields={};
@@ -116,7 +121,7 @@ export async function mountHandbook(host,db){
   add(form,'strong',original?'編輯說明':'新增說明');
   const category=add(add(form,'label','分類'),'select');
   const groups=new Set(['OMNIPLAY',...Array.from(rows.values(),r=>r.group)]);
-  for(const name of groups)category.add(new Option(name,name));
+  for(const name of groups){const option=new Option(name,name);option.dataset.i18nIgnore='';category.add(option)}
   category.add(new Option('＋ 新增分類',''));
   category.value=original?.group??'OMNIPLAY';
   const newLabel=add(form,'label','新分類名稱'),newGroup=add(newLabel,'input');
@@ -210,11 +215,11 @@ export async function mountHandbook(host,db){
      if(next)tx.set(ref,next);else tx.delete(ref);
     });
     if(next)rows.set(id,next);else rows.delete(id);
-    search.value='';render();d.close();
+    search.value='';render();d.close();root.dispatchEvent(new CustomEvent('handbook-saved',{bubbles:true}));
    }catch(e){error.textContent=e.message==='conflict'?'此筆已被其他人修改，請先複製文字再重新整理。':'儲存失敗，請確認連線與權限。'}
    finally{form.inert=false;save.disabled=false;d.oncancel=null}
   }
   d.showModal();
  }
- search.oninput=render;find('header button').disabled=false;find('header button').onclick=()=>edit();render();
+ search.oninput=render;if(!shared){find('header button').disabled=false;find('header button').onclick=()=>edit()}render();
 }
